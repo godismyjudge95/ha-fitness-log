@@ -2,12 +2,16 @@
 
 This file is for the live Home Assistant box at `10.0.4.147` (Home Assistant OS) and for Fitness Bot on the tailnet `tailff2038.ts.net`.
 
+Public repository: https://github.com/godismyjudge95/ha-fitness-log
+
 ## 1. Backup, then install
 
-1. Take a full Home Assistant backup before the first install.
+1. Take a full Home Assistant backup before the first install. This box already had automatic backup `8417b104` from 2026-12-14 04:55.
 2. Add the public GitHub repository `godismyjudge95/ha-fitness-log` in Settings → Devices & services → Marketplace (custom repository, category Integration).
 3. Download it, restart Home Assistant if Marketplace asks, then add **Fitness Log**.
 4. Open the integration options. Set wake 06:00, grace 15 min, quiet 30, calorie 1750, protein 120, fiber 30, day start 03:00. Set start weight, weight target, and target date only here. They must not go in git.
+
+Live box: Marketplace custom repo is added, Fitness Log is set up, scripts and the `fitness-log` dashboard are in place.
 
 ## 2. Phone taps (Companion widgets)
 
@@ -72,6 +76,34 @@ After the Home Assistant dashboard matches, stop using the public Grok progress 
 
 ## 6. Dashboard
 
-Dashboard path: `/fitness-log`. Every view is limited to Daniel Weaver (`person.daniel_weaver`). It is not in the sidebar. A shortcut on `/mobile-home` is visible only to Daniel and opens `/fitness-log`.
+Dashboard path: `/fitness-log`. Every view is limited to Daniel Weaver (`person.daniel_weaver`, user id `cb04dbb74a5443cdbe4507152670d21c`). It is not in the sidebar. A shortcut on `/mobile-home` is visible only to Daniel and opens `/fitness-log`.
 
-Chat with Fitness Bot is a URL shortcut to grok.bot. Do not embed grok.bot in an iframe (frame-blocking headers).
+Chat with Fitness Bot is a URL shortcut to https://grok.bot. Do not embed grok.bot in an iframe (frame-blocking headers).
+
+Weight helper: `input_number.fitness_weight`. The Progress view Save weight button runs `script.fitness_log_weight`.
+
+## 7. Migration
+
+Copy these files into one local folder (this Mac did not have them):
+
+- `sleep-log.csv`
+- `weight-log.csv`
+- `activity-log.csv`
+- `food-log.csv`
+
+Then:
+
+```bash
+python3 scripts/migrate_fitness.py /path/to/fitness-csvs
+HA_FITNESS_URL=http://10.0.4.147 HA_FITNESS_TOKEN=… python3 scripts/migrate_fitness.py /path/to/fitness-csvs --apply
+```
+
+Dry-run first. Confirm the first weigh-in is 2026-10-17 at 210.7 lb. Do not put the token in git or in chat.
+
+## 8. What you still do
+
+- Create HA user `fitness-bot` (not admin) and a long-lived token. Save it only in Grok Bot secrets.
+- Join the Fitness Bot machine to `tailff2038.ts.net`.
+- Add three Companion widgets on DPixel7 for the tap scripts.
+- Copy the CSV logs locally, then run the migration commands above.
+- After the Home Assistant dashboard matches, stop using the public Grok progress page, or keep it only as a backup.
