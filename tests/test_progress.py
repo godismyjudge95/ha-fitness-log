@@ -7,8 +7,10 @@ from zoneinfo import ZoneInfo
 
 from custom_components.fitness_log.progress import (
     activity_rows,
+    calorie_series,
     habit_grid,
     last7_calories,
+    meal_stats,
     streak,
     water_met,
     weight_projection,
@@ -101,6 +103,33 @@ def test_weight_projection_uses_start_and_goal() -> None:
     assert result["remaining"] == 20.8
     assert result["formula"]
     assert result["actual"][0]["weight"] == 210.7
+    assert result["burn"]
+    assert result["burn"][0]["date"] == "2026-12-12"
+    assert result["burn"][-1]["date"] == "2027-03-19"
+
+
+def test_meal_stats_counts_logged_days_and_best_streak() -> None:
+    days = [
+        {"date": "2026-12-10", "calories": 1700},
+        {"date": "2026-12-11", "calories": 1600},
+        {"date": "2026-12-13", "calories": 1800},
+    ]
+    stats = meal_stats(days, date(2026, 12, 13))
+    assert stats["tracked"] == 3
+    assert stats["total"] == 4
+    assert stats["streak"] == 1
+    assert stats["best"] == 2
+
+
+def test_calorie_series_fills_the_window() -> None:
+    days = [{"date": "2026-12-15", "calories": 1600, "calorie_budget": 1750}]
+    rows = calorie_series(days, date(2026, 12, 16), window=4)
+    assert [row["date"] for row in rows] == [
+        "2026-12-15",
+        "2026-12-16",
+    ]
+    assert rows[0]["over"] is False
+    assert rows[1]["calories"] is None
 
 
 def test_activity_rows_skip_days_without_steps() -> None:

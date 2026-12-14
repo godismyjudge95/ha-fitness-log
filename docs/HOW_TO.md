@@ -76,7 +76,7 @@ After the Home Assistant dashboard matches, stop using the public Grok progress 
 
 ## 6. Dashboard
 
-Dashboard path: `/fitness-log`. Every view is limited to Daniel Weaver (`person.daniel_weaver`, user id `cb04dbb74a5443cdbe4507152670d21c`). It is not in the sidebar. A shortcut on `/mobile-home` is visible only to Daniel and opens `/fitness-log`.
+Dashboard path: `/fitness-log` (http://10.0.4.147/fitness-log). One panel view holds `custom:fitness-progress-card`. That card is the page: Progress, Food Ideas, logs, and quick-log buttons. It is limited to Daniel Weaver (`person.daniel_weaver`, user id `cb04dbb74a5443cdbe4507152670d21c`) and is in the sidebar for admin users only (`require_admin: true`), so Miriam does not see it. A shortcut on `/mobile-home` is visible only to Daniel and opens `/fitness-log`.
 
 Chat with Fitness Bot is a URL shortcut to https://grok.bot. Do not embed grok.bot in an iframe (frame-blocking headers).
 

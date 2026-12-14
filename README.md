@@ -35,7 +35,7 @@ Goal weight and goal date belong in the integration **options**, not in a visibl
 
 ## Card
 
-The integration serves `custom:fitness-progress-card`: current weight, calories vs budget, protein, fiber, a weight chart with a formula line, last-7-day bars, and a meal heatmap. Green and amber only. No red "failed" calorie color.
+The integration serves `custom:fitness-progress-card` as a full-page panel: Grok-style rings, weight projection, net calories, meal heatmap, food ideas, and log tables. Put it on a panel view as the only card. Green and amber only. No red "failed" calorie color.
 
 ## Migration
 

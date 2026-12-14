@@ -11,7 +11,18 @@ import voluptuous as vol
 
 from .const import DOMAIN
 from .hub import FitnessLogConfigEntry
-from .progress import heatmap_days, last7_calories, weight_projection
+from .progress import (
+    activity_rows,
+    calorie_series,
+    food_rows,
+    heatmap_days,
+    last7_calories,
+    meal_stats,
+    sleep_rows,
+    weekly_rows,
+    weigh_in_rows,
+    weight_projection,
+)
 
 
 @callback
@@ -45,6 +56,7 @@ def ws_progress(
         goal_weight=options.goal_weight,
         goal_date=options.goal_date,
     )
+    ideas = data.store.ideas() or {}
     connection.send_result(
         msg["id"],
         {
@@ -60,7 +72,19 @@ def ws_progress(
             "quiet_min": record.get("quiet_min"),
             "steps": record.get("steps"),
             "last7": last7_calories(days, today),
+            "calories_series": calorie_series(days, today),
             "heatmap": heatmap_days(days, today),
+            "meals": meal_stats(days, today),
             "projection": projection,
+            "ideas": {
+                "markdown": ideas.get("markdown") or "",
+                "updated": ideas.get("updated"),
+            },
+            "food": food_rows(days, today),
+            "weekly": weekly_rows(days, today),
+            "weigh_ins": weigh_in_rows(days),
+            "activity": activity_rows(days, today),
+            "sleep": sleep_rows(days, today),
+            "workouts": data.store.workouts(),
         },
     )

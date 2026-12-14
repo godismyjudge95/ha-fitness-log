@@ -402,6 +402,18 @@ def weight_projection(
         if formula_points[-1]["date"] != goal_date.isoformat():
             formula_points.append({"date": goal_date.isoformat(), "weight": round(goal_weight, 2)})
     actual_points = [{"date": day.isoformat(), "weight": round(value, 2)} for day, value in weights]
+    burn_points: list[dict[str, Any]] = []
+    if goal_date is not None and goal_date > last_date:
+        span = (goal_date - last_date).days
+        step = max(span // 24, 1)
+        cursor = last_date
+        while cursor <= goal_date:
+            burned = last_weight + actual_rate * (cursor - last_date).days
+            burn_points.append({"date": cursor.isoformat(), "weight": round(burned, 2)})
+            cursor += timedelta(days=step)
+        if burn_points[-1]["date"] != goal_date.isoformat():
+            burned = last_weight + actual_rate * (goal_date - last_date).days
+            burn_points.append({"date": goal_date.isoformat(), "weight": round(burned, 2)})
     return {
         "current": round(last_weight, 2),
         "current_date": last_date.isoformat(),
@@ -415,4 +427,76 @@ def weight_projection(
         "projected_date": projected_date,
         "actual": actual_points,
         "formula": formula_points,
+        "burn": burn_points,
     }
+
+
+def calorie_series(
+    days: list[dict[str, Any]], today: date, window: int = 90
+) -> list[dict[str, Any]]:
+    """Daily calories for the net-calorie chart, oldest first."""
+    by_date = {record["date"]: record for record in days}
+    logged = [parse_date(record["date"]) for record in days if record.get("calories") is not None]
+    if logged:
+        start = max(min(logged), today - timedelta(days=window - 1))
+    else:
+        start = today - timedelta(days=min(window, 7) - 1)
+    rows: list[dict[str, Any]] = []
+    cursor = start
+    while cursor <= today:
+        record = by_date.get(cursor.isoformat()) or {}
+        calories = record.get("calories")
+        budget = record.get("calorie_budget") or 1750
+        rows.append(
+            {
+                "date": cursor.isoformat(),
+                "calories": calories,
+                "calorie_budget": budget,
+                "over": None if calories is None else calories > budget,
+            }
+        )
+        cursor += timedelta(days=1)
+    return rows
+
+
+def meal_stats(days: list[dict[str, Any]], today: date) -> dict[str, int]:
+    """How many days have a food log, plus current and best streaks."""
+    logged = [
+        parse_date(record["date"])
+        for record in days
+        if record.get("calories") is not None or record.get("protein_g") is not None
+    ]
+    if not logged:
+        return {"tracked": 0, "total": 0, "streak": 0, "best": 0}
+    first = min(logged)
+    logged_set = {day.isoformat() for day in logged if day <= today}
+    total = (today - first).days + 1
+    tracked = len(logged_set)
+    best = 0
+    count = 0
+    cursor = first
+    while cursor <= today:
+        if cursor.isoformat() in logged_set:
+            count += 1
+            best = max(best, count)
+        else:
+            count = 0
+        cursor += timedelta(days=1)
+    return {
+        "tracked": tracked,
+        "total": max(total, 0),
+        "streak": streak(
+            days,
+            today,
+            _meal_logged,
+            habits_from=first,
+        ),
+        "best": best,
+    }
+
+
+def _meal_logged(record: dict[str, Any]) -> bool | None:
+    """True when this day has food totals."""
+    if record.get("calories") is None and record.get("protein_g") is None:
+        return None
+    return True
