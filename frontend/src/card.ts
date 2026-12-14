@@ -260,15 +260,17 @@ class FitnessProgressCard extends LitElement {
     return html`
       <svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
         <circle class="track" cx="18" cy="18" r=${r}></circle>
-        <circle
-          class="value"
-          cx="18"
-          cy="18"
-          r=${r}
-          stroke=${color}
-          stroke-dasharray=${`${(filled * c).toFixed(2)} ${c.toFixed(2)}`}
-          transform="rotate(-90 18 18)"
-        ></circle>
+        ${filled > 0
+          ? html`<circle
+              class="value"
+              cx="18"
+              cy="18"
+              r=${r}
+              stroke=${color}
+              stroke-dasharray=${`${(filled * c).toFixed(2)} ${c.toFixed(2)}`}
+              transform="rotate(-90 18 18)"
+            ></circle>`
+          : nothing}
         ${label
           ? html`<text x="18" y="20.2" text-anchor="middle">${label}</text>`
           : nothing}
@@ -796,12 +798,14 @@ class FitnessProgressCard extends LitElement {
       }
       .heat-grid {
         display: grid;
-        grid-template-columns: repeat(14, 1fr);
+        grid-template-columns: repeat(14, minmax(0, 1fr));
+        grid-auto-rows: 16px;
         gap: 4px;
         margin-top: 10px;
       }
       .cell {
-        aspect-ratio: 1;
+        width: 100%;
+        height: 16px;
         border-radius: 3px;
         background: var(--fl-empty);
       }
