@@ -1,0 +1,112 @@
+tap:
+  fields:
+    event:
+      required: true
+      example: sleep
+      selector:
+        select:
+          options:
+            - sleep
+            - water
+            - quiet
+    minutes:
+      example: 30
+      selector:
+        number:
+          min: 1
+          max: 240
+          unit_of_measurement: min
+          mode: box
+    at:
+      example: "2026-12-15T06:02:00-05:00"
+      selector:
+        text:
+
+set_day:
+  fields:
+    date:
+      required: true
+      example: "2026-12-14"
+      selector:
+        date:
+    calories:
+      selector:
+        number:
+          min: 0
+          max: 10000
+          mode: box
+    protein_g:
+      selector:
+        number:
+          min: 0
+          max: 500
+          step: 0.1
+          mode: box
+    fiber_g:
+      selector:
+        number:
+          min: 0
+          max: 200
+          step: 0.1
+          mode: box
+    weight_lbs:
+      selector:
+        number:
+          min: 80
+          max: 500
+          step: 0.1
+          unit_of_measurement: lb
+          mode: box
+    steps:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    steps_merge:
+      selector:
+        select:
+          options:
+            - max
+            - force
+    unset:
+      selector:
+        text:
+
+import_days:
+  fields:
+    days:
+      required: true
+      selector:
+        object:
+
+get_days:
+  fields:
+    start_date:
+      required: true
+      example: "2026-12-01"
+      selector:
+        date:
+    end_date:
+      required: true
+      example: "2026-12-15"
+      selector:
+        date:
+
+set_ideas:
+  fields:
+    markdown:
+      required: true
+      selector:
+        text:
+          multiline: true
+    updated:
+      selector:
+        text:
+
+set_workouts:
+  fields:
+    workouts:
+      required: true
+      selector:
+        object:

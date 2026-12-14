@@ -1,0 +1,107 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fitness Log",
+        "description": "Creates one Fitness Log. Set wake, food, and optional weight targets in the integration options after setup."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Fitness Log is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Fitness Log",
+        "data": {
+          "wake_target": "Wake target",
+          "wake_grace_min": "Wake grace",
+          "quiet_goal_min": "Quiet time target",
+          "calorie_budget": "Daily calorie budget",
+          "protein_goal": "Protein target",
+          "fiber_goal": "Fiber target",
+          "day_start": "Day start",
+          "start_weight": "Start weight",
+          "goal_weight": "Private weight target",
+          "goal_date": "Private target date",
+          "notify": "Notify service",
+          "steps_entity": "Steps sensor"
+        },
+        "data_description": {
+          "wake_grace_min": "Wake counts as on time until this many minutes after the wake target.",
+          "day_start": "Times before this hour belong to the previous date.",
+          "start_weight": "Optional. Used only on the private progress card.",
+          "goal_weight": "Optional. Stored in options, not on a visible entity. Used only on the private progress card.",
+          "goal_date": "Optional. Stored in options, not on a visible entity.",
+          "notify": "Optional. Companion widgets can still call a notify action from a script.",
+          "steps_entity": "Optional. Fitness Bot can also write steps with set_day."
+        }
+      }
+    }
+  },
+  "services": {
+    "tap": {
+      "name": "Tap",
+      "description": "Log sleep, water, or quiet time using the time-of-day rules.",
+      "fields": {
+        "event": {
+          "name": "Event",
+          "description": "sleep, water, or quiet."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "Quiet time minutes. Omit to use the quiet target."
+        },
+        "at": {
+          "name": "At",
+          "description": "ISO time for tests or backfill. Omit to use now."
+        }
+      }
+    },
+    "set_day": {
+      "name": "Set day",
+      "description": "Partial upsert of one date. Omitted fields stay. Use unset to clear.",
+      "fields": {
+        "date": { "name": "Date", "description": "YYYY-MM-DD." },
+        "calories": { "name": "Calories", "description": "Daily total." },
+        "protein_g": { "name": "Protein", "description": "Grams." },
+        "fiber_g": { "name": "Fiber", "description": "Grams." },
+        "weight_lbs": { "name": "Weight", "description": "Pounds." },
+        "steps": { "name": "Steps", "description": "Daily steps." },
+        "steps_merge": { "name": "Steps merge", "description": "max keeps the higher value. force overwrites." },
+        "unset": { "name": "Unset", "description": "Field names to clear." }
+      }
+    },
+    "import_days": {
+      "name": "Import days",
+      "description": "Bulk upsert for migration.",
+      "fields": {
+        "days": { "name": "Days", "description": "List of day records." }
+      }
+    },
+    "get_days": {
+      "name": "Get days",
+      "description": "Read day records in a date range, including derived flags.",
+      "fields": {
+        "start_date": { "name": "Start date", "description": "Inclusive." },
+        "end_date": { "name": "End date", "description": "Inclusive." }
+      }
+    },
+    "set_ideas": {
+      "name": "Set food ideas",
+      "description": "Replace the weekly food-ideas snapshot. Fitness Bot is the source.",
+      "fields": {
+        "markdown": { "name": "Markdown", "description": "The weekly list." },
+        "updated": { "name": "Updated", "description": "ISO time. Defaults to now." }
+      }
+    },
+    "set_workouts": {
+      "name": "Set workouts",
+      "description": "Replace the workout list.",
+      "fields": {
+        "workouts": { "name": "Workouts", "description": "List of {date, done, note}." }
+      }
+    }
+  }
+}

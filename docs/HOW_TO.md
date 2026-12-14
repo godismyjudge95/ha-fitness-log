@@ -1,0 +1,77 @@
+# Fitness Log how-to
+
+This file is for the live Home Assistant box at `10.0.4.147` (Home Assistant OS) and for Fitness Bot on the tailnet `tailff2038.ts.net`.
+
+## 1. Backup, then install
+
+1. Take a full Home Assistant backup before the first install.
+2. Add the public GitHub repository `godismyjudge95/ha-fitness-log` in Settings → Devices & services → Marketplace (custom repository, category Integration).
+3. Download it, restart Home Assistant if Marketplace asks, then add **Fitness Log**.
+4. Open the integration options. Set wake 06:00, grace 15 min, quiet 30, calorie 1750, protein 120, fiber 30, day start 03:00. Set start weight, weight target, and target date only here. They must not go in git.
+
+## 2. Phone taps (Companion widgets)
+
+There is no webhook and no HTTP Shortcuts.
+
+Scripts (created on the live box):
+
+- `script.fitness_tap_sleep`
+- `script.fitness_tap_water`
+- `script.fitness_tap_quiet`
+- `script.fitness_log_weight`
+
+Each tap script calls `fitness_log.tap`, then `notify.dpixel7` with the response message. The toast has no weight-target text.
+
+On DPixel7, Home Assistant Companion → widgets → three script widgets, one for each tap script. Companion already uses Nabu Casa, so taps work away from home without Tailscale on the phone.
+
+## 3. Fitness Bot user and token
+
+1. Settings → People → Users → Add: name `Fitness Bot`, username `fitness-bot`, Administrator off.
+2. Sign in once as that user. Profile → Security → Long-lived access tokens → create `grok-bot-fitness`. Copy once.
+3. Save the token only in Grok Bot secrets as `HA_FITNESS_TOKEN`. Save `HA_FITNESS_URL=http://10.0.4.147` (plain HTTP on the LAN/tailnet). Never put them in chat or git.
+
+This user cannot save Lovelace dashboards. That is by design. Home Assistant has no per-entity ACL, so the token can still call other services. Do not add a path-allowlist proxy.
+
+## 4. Tailnet
+
+Join the Fitness Bot machine to `tailff2038.ts.net`. WStore already advertises `10.0.0.0/21`, so the bot can reach Home Assistant at `http://10.0.4.147`. Do not use Tailscale Funnel or Caddy for this.
+
+## 5. Fitness Bot after cutover
+
+Fitness Bot keeps item-level food logs. Home Assistant stores daily totals.
+
+Calls (header `Authorization: Bearer $HA_FITNESS_TOKEN`, `Content-Type: application/json`):
+
+```bash
+# read
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/get_days?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"start_date":"2026-12-08","end_date":"2026-12-15"}'
+
+# daily food totals
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_day" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"date":"2026-12-14","calories":2190,"protein_g":84,"fiber_g":2}'
+
+# weekly food ideas (markdown that the Food Ideas view shows)
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_ideas" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"markdown":"## This week\n- …"}'
+
+# optional workouts
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_workouts" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"workouts":[{"date":"2026-12-14","done":true,"note":"walk"}]}'
+```
+
+`steps_merge` defaults to `max`. Weight from Omada uses `set_day` with `weight_lbs`.
+
+Fitness Bot must not edit Lovelace. Change what the dashboard shows with `set_day` / `set_ideas`, not with dashboard YAML.
+
+After the Home Assistant dashboard matches, stop using the public Grok progress page, or keep it only as a backup.
+
+## 6. Dashboard
+
+Dashboard path: `/fitness-log`. Every view is limited to Daniel Weaver (`person.daniel_weaver`). It is not in the sidebar. A shortcut on `/mobile-home` is visible only to Daniel and opens `/fitness-log`.
+
+Chat with Fitness Bot is a URL shortcut to grok.bot. Do not embed grok.bot in an iframe (frame-blocking headers).

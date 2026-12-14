@@ -1,0 +1,102 @@
+"""Streaks, habit grid, and weight projection."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from custom_components.fitness_log.progress import (
+    habit_grid,
+    last7_calories,
+    streak,
+    water_met,
+    weight_projection,
+)
+from custom_components.fitness_log.tap import parse_hhmm
+
+TZ = ZoneInfo("America/New_York")
+WAKE = parse_hhmm("06:00", "06:00")
+HABITS = date(2026, 12, 15)
+
+
+def test_streak_counts_consecutive_days_ending_yesterday_before_cutoff() -> None:
+    days = [
+        {"date": "2026-12-13", "water": True},
+        {"date": "2026-12-14", "water": True},
+        {"date": "2026-12-15", "water": True},
+    ]
+    now = datetime(2026, 12, 16, 10, 0, tzinfo=TZ)
+    assert (
+        streak(
+            days,
+            date(2026, 12, 16),
+            water_met,
+            habits_from=HABITS,
+            now=now,
+            break_today_after=time(14, 0),
+        )
+        == 1
+    )
+
+
+def test_missing_day_breaks_streak() -> None:
+    days = [
+        {"date": "2026-12-15", "water": True},
+        {"date": "2026-12-17", "water": True},
+    ]
+    assert streak(days, date(2026, 12, 17), water_met, habits_from=HABITS) == 1
+
+
+def test_sleep_app_notes_do_not_count() -> None:
+    days = [
+        {"date": "2026-12-15", "water": True, "notes": "[sleep app] guessed"},
+        {"date": "2026-12-16", "water": True},
+    ]
+    assert streak(days, date(2026, 12, 16), water_met, habits_from=HABITS) == 1
+
+
+def test_habit_grid_fills_empty_days() -> None:
+    days = [{"date": "2026-12-16", "water": True, "wake": "2026-12-16T06:00:00-05:00"}]
+    grid = habit_grid(
+        days,
+        date(2026, 12, 16),
+        wake_target=WAKE,
+        wake_grace_min=15,
+        quiet_goal_min=30,
+        habits_from=HABITS,
+        window=3,
+    )
+    assert [row["date"] for row in grid] == ["2026-12-14", "2026-12-15", "2026-12-16"]
+    assert grid[0]["water"] is None
+    assert grid[2]["water"] is True
+    assert grid[2]["wake_by_target"] is True
+
+
+def test_last7_marks_over_under() -> None:
+    days = [
+        {"date": "2026-12-15", "calories": 1600, "calorie_budget": 1750},
+        {"date": "2026-12-16", "calories": 2000, "calorie_budget": 1750},
+    ]
+    rows = last7_calories(days, date(2026, 12, 16))
+    assert rows[-1]["over"] is True
+    assert rows[-2]["over"] is False
+
+
+def test_weight_projection_uses_start_and_goal() -> None:
+    days = [
+        {"date": "2026-10-17", "weight_lbs": 210.7},
+        {"date": "2026-12-12", "weight_lbs": 200.8},
+    ]
+    result = weight_projection(
+        days,
+        date(2026, 12, 14),
+        start_weight=210.7,
+        goal_weight=180.0,
+        goal_date=date(2027, 3, 19),
+    )
+    assert result is not None
+    assert result["current"] == 200.8
+    assert result["change"] == -9.9
+    assert result["remaining"] == 20.8
+    assert result["formula"]
+    assert result["actual"][0]["weight"] == 210.7
