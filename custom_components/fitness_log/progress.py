@@ -250,6 +250,22 @@ def _sleep_band(hours: float | None) -> str | None:
     return "amber"
 
 
+def activity_rows(
+    days: list[dict[str, Any]], today: date, window: int = 30
+) -> list[dict[str, Any]]:
+    """Last `window` dates that have a step count, newest first."""
+    start = today - timedelta(days=window - 1)
+    rows: list[dict[str, Any]] = []
+    for record in reversed(sorted(days, key=lambda item: item["date"])):
+        day = parse_date(record["date"])
+        if day < start or day > today:
+            continue
+        if record.get("steps") is None:
+            continue
+        rows.append({"date": record["date"], "steps": record["steps"]})
+    return rows
+
+
 def last7_calories(days: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
     """Last 7 dates, oldest first, with calories vs budget."""
     by_date = {record["date"]: record for record in days}

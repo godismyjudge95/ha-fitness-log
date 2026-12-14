@@ -6,6 +6,7 @@ from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from custom_components.fitness_log.progress import (
+    activity_rows,
     habit_grid,
     last7_calories,
     streak,
@@ -100,3 +101,14 @@ def test_weight_projection_uses_start_and_goal() -> None:
     assert result["remaining"] == 20.8
     assert result["formula"]
     assert result["actual"][0]["weight"] == 210.7
+
+
+def test_activity_rows_skip_days_without_steps() -> None:
+    days = [
+        {"date": "2026-12-13", "steps": 4000},
+        {"date": "2026-12-14"},
+        {"date": "2026-12-15", "steps": 8000},
+    ]
+    rows = activity_rows(days, date(2026, 12, 15), window=7)
+    assert [row["date"] for row in rows] == ["2026-12-15", "2026-12-13"]
+    assert rows[0]["steps"] == 8000

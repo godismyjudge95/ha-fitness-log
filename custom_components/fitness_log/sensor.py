@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .hub import FitnessLog, FitnessLogConfigEntry
 from .progress import (
+    activity_rows,
     food_rows,
     habit_grid,
     heatmap_days,
@@ -342,6 +343,7 @@ class FoodDaysSensor(FitnessSensor):
             "weekly": weekly_rows(days, today),
             "weigh_ins": weigh_in_rows(days),
             "sleep": sleep_rows(days, today),
+            "activity": activity_rows(days, today),
             "last7": last7_calories(days, today),
         }
 
