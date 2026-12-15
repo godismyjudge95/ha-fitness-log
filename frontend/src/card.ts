@@ -340,7 +340,7 @@ class FitnessProgressCard extends LitElement {
     const end = p.formula.at(-1) ?? p.burn.at(-1) ?? p.actual.at(-1)!;
     const xTicks = dateTicks(p.actual[0].date, end.date, 4);
     const ahead = formulaAhead(p);
-    const predicted = p.formula_now === null ? null : p.start - p.formula_now;
+    const predicted = p.formula_on_current_date === null ? null : p.start - p.formula_on_current_date;
     const actual = p.start - p.current;
     const barMax = Math.max(predicted ?? 0, actual, 0.1);
     const goals = [

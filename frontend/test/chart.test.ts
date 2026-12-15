@@ -55,7 +55,7 @@ describe("weightPct", () => {
         remaining: 20.8,
         goal_weight: 180,
         goal_date: "2027-03-19",
-        formula_now: 200,
+        formula_on_current_date: 200,
         projected_on_goal_date: 180,
         projected_date: "2027-03-19",
         actual: [],

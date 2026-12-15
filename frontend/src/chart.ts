@@ -175,8 +175,8 @@ export function calorieMax(days: DayBar[], budget: number): number {
 }
 
 export function formulaAhead(projection: Projection | null): boolean | null {
-  if (!projection || projection.formula_now === null) return null;
-  return projection.current <= projection.formula_now;
+  if (!projection || projection.formula_on_current_date === null) return null;
+  return projection.current <= projection.formula_on_current_date;
 }
 
 export interface HeatWeek {

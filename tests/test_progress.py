@@ -95,7 +95,6 @@ def test_weight_projection_uses_start_and_goal() -> None:
     ]
     result = weight_projection(
         days,
-        date(2026, 12, 14),
         start_weight=210.7,
         goal_weight=180.0,
         goal_date=date(2027, 3, 19),
@@ -109,6 +108,8 @@ def test_weight_projection_uses_start_and_goal() -> None:
     assert result["burn"]
     assert result["burn"][0]["date"] == "2026-12-12"
     assert result["burn"][-1]["date"] == "2027-03-19"
+    # Formula on the last weigh-in date (Dec 12): 56 of 153 days from 210.7 toward 180.
+    assert result["formula_on_current_date"] == round(210.7 + (180 - 210.7) * 56 / 153, 2)
 
 
 def test_meal_stats_counts_logged_days_and_best_streak() -> None:

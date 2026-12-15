@@ -92,7 +92,6 @@ def progress_payload(data: FitnessLog) -> dict[str, Any]:
         "meals": meal_stats(days, today),
         "projection": weight_projection(
             days,
-            today,
             start_weight=options.start_weight,
             goal_weight=options.goal_weight,
             goal_date=options.goal_date,

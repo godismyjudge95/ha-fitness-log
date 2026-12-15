@@ -382,13 +382,16 @@ def statistic_point(record: dict[str, Any], field: str) -> float | None:
 
 def weight_projection(
     days: list[dict[str, Any]],
-    today: date,
     *,
     start_weight: float | None,
     goal_weight: float | None,
     goal_date: date | None,
 ) -> dict[str, Any] | None:
-    """Formula line vs actual rate. Returns None when there is not enough data."""
+    """Formula line vs actual rate. Returns None when there is not enough data.
+
+    `formula_on_current_date` is the formula weight on the date of the last
+    weigh-in, so it compares with `current` on the same day.
+    """
     weights = [
         (parse_date(record["date"]), float(record["weight_lbs"]))
         for record in days
@@ -407,12 +410,12 @@ def weight_projection(
     change = round(last_weight - start, 2)
     projected_on_goal = None
     projected_date = None
-    formula_now = None
+    formula_on_current_date = None
     formula_points: list[dict[str, Any]] = []
     if goal_weight is not None and goal_date is not None and goal_date > start_on:
         total = (goal_date - start_on).days
         formula_rate = (goal_weight - start) / total
-        formula_now = round(start + formula_rate * (today - start_on).days, 2)
+        formula_on_current_date = round(start + formula_rate * (last_date - start_on).days, 2)
         projected_on_goal = round(start + actual_rate * total, 2)
         if actual_rate < 0:
             days_to_goal = (goal_weight - last_weight) / actual_rate
@@ -450,7 +453,7 @@ def weight_projection(
         "remaining": remaining,
         "goal_weight": goal_weight,
         "goal_date": goal_date.isoformat() if goal_date else None,
-        "formula_now": formula_now,
+        "formula_on_current_date": formula_on_current_date,
         "projected_on_goal_date": projected_on_goal,
         "projected_date": projected_date,
         "actual": actual_points,
