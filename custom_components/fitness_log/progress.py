@@ -132,7 +132,9 @@ def habit_grid(
     return rows
 
 
-def food_rows(days: list[dict[str, Any]], today: date, window: int = 30) -> list[dict[str, Any]]:
+def food_rows(
+    days: list[dict[str, Any]], today: date, *, budget: int, window: int = 30
+) -> list[dict[str, Any]]:
     """Last `window` dates that have food totals, newest first."""
     start = today - timedelta(days=window - 1)
     rows: list[dict[str, Any]] = []
@@ -140,9 +142,9 @@ def food_rows(days: list[dict[str, Any]], today: date, window: int = 30) -> list
         day = parse_date(record["date"])
         if day < start or day > today:
             continue
-        if record.get("calories") is None and record.get("protein_g") is None:
+        if not _has_food(record):
             continue
-        budget = record.get("calorie_budget") or 1750
+        day_budget = record.get("calorie_budget") or budget
         calories = record.get("calories")
         rows.append(
             {
@@ -150,55 +152,70 @@ def food_rows(days: list[dict[str, Any]], today: date, window: int = 30) -> list
                 "calories": calories,
                 "protein_g": record.get("protein_g"),
                 "fiber_g": record.get("fiber_g"),
-                "calorie_budget": budget,
-                "under": None if calories is None else calories <= budget,
+                "calorie_budget": day_budget,
+                "under": None if calories is None else calories <= day_budget,
             }
         )
     return rows
 
 
-def weekly_rows(days: list[dict[str, Any]], today: date, weeks: int = 8) -> list[dict[str, Any]]:
-    """Weekly rollup ending this week. Newest first. Monday start."""
-    weekday = today.weekday()
-    this_monday = today - timedelta(days=weekday)
-    start = this_monday - timedelta(weeks=weeks - 1)
+def weekly_rows(
+    days: list[dict[str, Any]],
+    today: date,
+    *,
+    budget: int,
+    protein_goal: int,
+    weeks: int = 8,
+) -> list[dict[str, Any]]:
+    """Weekly food totals, newest first.
+
+    Weeks start on the weekday of the first day with food totals, so week one
+    is the first full week of tracking. Totals are for the whole 7 days:
+    `calorie_budget` sums each day's budget, `protein_goal` is 7 times the goal.
+    """
     by_date = {record["date"]: record for record in days}
+    logged = sorted(parse_date(record["date"]) for record in days if _has_food(record))
+    if not logged:
+        return []
+    anchor = logged[0]
+    current = today - timedelta(days=(today - anchor).days % 7)
     out: list[dict[str, Any]] = []
-    monday = this_monday
-    while monday >= start:
-        sunday = monday + timedelta(days=6)
-        calories = 0.0
-        protein = 0.0
-        fiber = 0.0
-        under = 0
-        counted = 0
-        cursor = monday
-        while cursor <= sunday:
-            record = by_date.get(cursor.isoformat())
-            if record and record.get("calories") is not None:
-                cal = float(record["calories"])
-                budget = float(record.get("calorie_budget") or 1750)
-                calories += cal
-                protein += float(record.get("protein_g") or 0)
-                fiber += float(record.get("fiber_g") or 0)
-                counted += 1
-                if cal <= budget:
-                    under += 1
-            cursor += timedelta(days=1)
-        if counted:
-            out.append(
-                {
-                    "start": monday.isoformat(),
-                    "end": min(sunday, today).isoformat(),
-                    "days": counted,
-                    "calories": round(calories),
-                    "protein_g": round(protein, 1),
-                    "fiber_g": round(fiber, 1),
-                    "days_under": under,
-                    "net_cal": round(calories - 1750 * counted),
-                }
-            )
-        monday -= timedelta(weeks=1)
+    for index in range(weeks):
+        start = current - timedelta(weeks=index)
+        if start + timedelta(days=6) < anchor:
+            break
+        calories = protein = fiber = 0.0
+        week_budget = 0
+        counted = under = 0
+        for offset in range(7):
+            record = by_date.get((start + timedelta(days=offset)).isoformat()) or {}
+            day_budget = record.get("calorie_budget") or budget
+            week_budget += day_budget
+            if record.get("calories") is None:
+                continue
+            cal = float(record["calories"])
+            calories += cal
+            protein += float(record.get("protein_g") or 0)
+            fiber += float(record.get("fiber_g") or 0)
+            counted += 1
+            if cal <= day_budget:
+                under += 1
+        if not counted:
+            continue
+        out.append(
+            {
+                "start": start.isoformat(),
+                "end": (start + timedelta(days=6)).isoformat(),
+                "current": index == 0,
+                "days": counted,
+                "days_under": under,
+                "calories": round(calories),
+                "protein_g": round(protein, 1),
+                "fiber_g": round(fiber, 1),
+                "calorie_budget": week_budget,
+                "protein_goal": protein_goal * 7,
+            }
+        )
     return out
 
 
@@ -266,44 +283,55 @@ def activity_rows(
     return rows
 
 
-def last7_calories(days: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
-    """Last 7 dates, oldest first, with calories vs budget."""
+def last7_calories(days: list[dict[str, Any]], today: date, *, budget: int) -> list[dict[str, Any]]:
+    """Last 7 dates, oldest first, with calories vs budget and protein."""
     by_date = {record["date"]: record for record in days}
     rows: list[dict[str, Any]] = []
     for offset in range(6, -1, -1):
         day = today - timedelta(days=offset)
         record = by_date.get(day.isoformat()) or {}
         calories = record.get("calories")
-        budget = record.get("calorie_budget") or 1750
+        day_budget = record.get("calorie_budget") or budget
         rows.append(
             {
                 "date": day.isoformat(),
                 "calories": calories,
-                "calorie_budget": budget,
-                "over": None if calories is None else calories > budget,
+                "protein_g": record.get("protein_g"),
+                "calorie_budget": day_budget,
+                "over": None if calories is None else calories > day_budget,
             }
         )
     return rows
 
 
-def heatmap_days(days: list[dict[str, Any]], today: date, weeks: int = 8) -> list[dict[str, Any]]:
-    """One cell per date for the meal heatmap."""
+def heatmap_days(
+    days: list[dict[str, Any]], today: date, *, budget: int, max_weeks: int = 26
+) -> list[dict[str, Any]]:
+    """One cell per date for the meal grid, oldest first.
+
+    The grid starts on the Sunday on or before the first food day (at most
+    `max_weeks` back, 8 weeks when nothing is logged), so the card can lay it
+    out as week columns with Sunday on top. Status is one of `empty`,
+    `in_progress` (today), `tracked`, and `under` (at or under budget).
+    """
     by_date = {record["date"]: record for record in days}
-    start = today - timedelta(days=weeks * 7 - 1)
+    logged = [parse_date(record["date"]) for record in days if _has_food(record)]
+    first = min(logged) if logged else today - timedelta(weeks=8)
+    first = max(first, today - timedelta(weeks=max_weeks))
+    cursor = first - timedelta(days=(first.weekday() + 1) % 7)
     cells: list[dict[str, Any]] = []
-    cursor = start
     while cursor <= today:
         record = by_date.get(cursor.isoformat()) or {}
         calories = record.get("calories")
-        budget = record.get("calorie_budget") or 1750
-        if calories is None:
-            status = "empty" if cursor != today else "in_progress"
-        elif cursor == today:
-            status = "in_progress" if calories < budget else "over"
-        elif calories <= budget:
+        day_budget = record.get("calorie_budget") or budget
+        if cursor == today:
+            status = "in_progress"
+        elif not _has_food(record):
+            status = "empty"
+        elif calories is not None and calories <= day_budget:
             status = "under"
         else:
-            status = "over"
+            status = "tracked"
         cells.append({"date": cursor.isoformat(), "calories": calories, "status": status})
         cursor += timedelta(days=1)
     return cells
@@ -432,7 +460,7 @@ def weight_projection(
 
 
 def calorie_series(
-    days: list[dict[str, Any]], today: date, window: int = 90
+    days: list[dict[str, Any]], today: date, *, budget: int, window: int = 90
 ) -> list[dict[str, Any]]:
     """Daily calories for the net-calorie chart, oldest first."""
     by_date = {record["date"]: record for record in days}
@@ -446,13 +474,13 @@ def calorie_series(
     while cursor <= today:
         record = by_date.get(cursor.isoformat()) or {}
         calories = record.get("calories")
-        budget = record.get("calorie_budget") or 1750
+        day_budget = record.get("calorie_budget") or budget
         rows.append(
             {
                 "date": cursor.isoformat(),
                 "calories": calories,
-                "calorie_budget": budget,
-                "over": None if calories is None else calories > budget,
+                "calorie_budget": day_budget,
+                "over": None if calories is None else calories > day_budget,
             }
         )
         cursor += timedelta(days=1)
@@ -461,11 +489,7 @@ def calorie_series(
 
 def meal_stats(days: list[dict[str, Any]], today: date) -> dict[str, int]:
     """How many days have a food log, plus current and best streaks."""
-    logged = [
-        parse_date(record["date"])
-        for record in days
-        if record.get("calories") is not None or record.get("protein_g") is not None
-    ]
+    logged = [parse_date(record["date"]) for record in days if _has_food(record)]
     if not logged:
         return {"tracked": 0, "total": 0, "streak": 0, "best": 0}
     first = min(logged)
@@ -497,6 +521,9 @@ def meal_stats(days: list[dict[str, Any]], today: date) -> dict[str, int]:
 
 def _meal_logged(record: dict[str, Any]) -> bool | None:
     """True when this day has food totals."""
-    if record.get("calories") is None and record.get("protein_g") is None:
-        return None
-    return True
+    return True if _has_food(record) else None
+
+
+def _has_food(record: dict[str, Any]) -> bool:
+    """True when the record has calories or protein."""
+    return record.get("calories") is not None or record.get("protein_g") is not None

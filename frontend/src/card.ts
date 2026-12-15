@@ -1,44 +1,38 @@
-import { LitElement, type TemplateResult, css, html, nothing } from "lit";
+import { LitElement, type TemplateResult, css, html, nothing, svg } from "lit";
 import {
   AMBER,
   BLUE,
   FORMULA,
+  type Tone,
+  axisDate,
+  barColor,
   calorieBars,
+  calorieMax,
+  clock,
+  dateTicks,
+  duration,
   formulaAhead,
+  heatWeeks,
   longDate,
-  plotSeries,
+  niceTicks,
   ringPct,
-  seriesRange,
   shortDate,
   signed,
+  weeklyCalories,
+  weeklyProtein,
   weightPct,
+  weightScale,
 } from "./chart";
-import type {
-  ActivityRow,
-  FoodRow,
-  HomeAssistant,
-  ProgressPayload,
-  Projection,
-  SleepRow,
-  WeeklyRow,
-  WeighInRow,
-  WorkoutRow,
-} from "./ha-types";
+import type { HomeAssistant, IdeaItem, IdeaTag, Ideas, ProgressPayload, Projection } from "./ha-types";
 import { tokens } from "./styles";
 
 declare const __CARD_VERSION__: string;
 
-type Tab =
-  | "progress"
-  | "ideas"
-  | "food"
-  | "weekly"
-  | "weigh-ins"
-  | "activity"
-  | "sleep"
-  | "workouts";
+type Page = "progress" | "ideas";
+type Log = "food" | "weekly" | "weigh-ins" | "activity" | "sleep" | "workouts";
+type TapEvent = "sleep" | "water" | "quiet";
 
-const LOG_TABS: { id: Tab; label: string }[] = [
+const LOGS: { id: Log; label: string }[] = [
   { id: "food", label: "Food" },
   { id: "weekly", label: "Weekly" },
   { id: "weigh-ins", label: "Weigh-ins" },
@@ -47,29 +41,64 @@ const LOG_TABS: { id: Tab; label: string }[] = [
   { id: "workouts", label: "Workouts" },
 ];
 
+const TAGS: Record<IdeaTag, { label: string; hint: string }> = {
+  favorite: { label: "Favorite", hint: "2+ days in log" },
+  had_once: { label: "Had once", hint: "1 day in log" },
+  new: { label: "New", hint: "never logged" },
+};
+
+const CHART_W = 560;
+const CHART_H = 240;
+
 interface CardConfig {
   type: string;
 }
 
+interface Column {
+  label: string;
+  num?: boolean;
+}
+
+interface Cell {
+  text: string;
+  tone?: Tone;
+}
+
 class FitnessProgressCard extends LitElement {
   static version = __CARD_VERSION__;
-  hass?: HomeAssistant;
+  private _hass?: HomeAssistant;
   private _config: CardConfig = { type: "custom:fitness-progress-card" };
+  private _unsubscribe?: Promise<() => Promise<void>>;
   private _data: ProgressPayload | null = null;
   private _error: string | null = null;
-  private _tab: Tab = "progress";
+  private _page: Page = "progress";
+  private _log: Log = "food";
   private _weight = "";
-  private _busy: string | null = null;
+  private _busy = false;
+  private _note: { text: string; tone: Tone } | null = null;
 
   static override get properties() {
     return {
-      hass: { attribute: false },
       _data: { state: true },
       _error: { state: true },
-      _tab: { state: true },
+      _page: { state: true },
+      _log: { state: true },
       _weight: { state: true },
       _busy: { state: true },
+      _note: { state: true },
     };
+  }
+
+  // `hass` changes on every state change in Home Assistant. The card does not
+  // render from it, so it is a plain setter: the data comes from the subscription.
+  set hass(hass: HomeAssistant) {
+    this._hass = hass;
+    this.toggleAttribute("light", hass.themes?.darkMode === false);
+    this._subscribe();
+  }
+
+  get hass(): HomeAssistant | undefined {
+    return this._hass;
   }
 
   setConfig(config: CardConfig): void {
@@ -80,19 +109,6 @@ class FitnessProgressCard extends LitElement {
     return this._config;
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this._syncTheme();
-    this._load();
-  }
-
-  protected override updated(changed: Map<string, unknown>): void {
-    if (changed.has("hass")) {
-      this._syncTheme();
-      if (this.hass && !this._data) this._load();
-    }
-  }
-
   getCardSize(): number {
     return 16;
   }
@@ -101,30 +117,40 @@ class FitnessProgressCard extends LitElement {
     return { type: "custom:fitness-progress-card" };
   }
 
-  private _syncTheme(): void {
-    this.toggleAttribute("light", this.hass?.themes?.darkMode === false);
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this._subscribe();
   }
 
-  private async _load(): Promise<void> {
-    if (!this.hass) return;
-    try {
-      this._data = await this.hass.callWS<ProgressPayload>({ type: "fitness_log/progress" });
-      this._error = null;
-      if (!this._weight) {
-        const helper = this.hass.states["input_number.fitness_weight"];
-        const fromHelper = helper ? Number(helper.state) : NaN;
-        const current = this._data.projection?.current;
-        const value = Number.isFinite(fromHelper) ? fromHelper : current;
-        if (value !== undefined) this._weight = value.toFixed(1);
-      }
-    } catch (err) {
-      this._error = err instanceof Error ? err.message : "Could not load fitness progress";
-    }
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._unsubscribe?.then((unsubscribe) => unsubscribe()).catch(() => undefined);
+    this._unsubscribe = undefined;
+  }
+
+  private _subscribe(): void {
+    if (!this._hass || !this.isConnected || this._unsubscribe) return;
+    this._unsubscribe = this._hass.connection.subscribeMessage<ProgressPayload | null>(
+      (payload) => {
+        if (payload === null) {
+          this._error = "Fitness Log is not set up. Add it in Settings → Devices & services.";
+          return;
+        }
+        this._data = payload;
+        this._error = null;
+        if (!this._weight && payload.projection) this._weight = payload.projection.current.toFixed(1);
+      },
+      { type: "fitness_log/subscribe" },
+    );
+    this._unsubscribe.catch((err: unknown) => {
+      this._error = errorText(err, "Could not load Fitness Log. Restart Home Assistant after an update.");
+    });
   }
 
   protected override render(): TemplateResult {
     if (this._error) return html`<div class="page"><div class="msg">${this._error}</div></div>`;
-    if (!this._data) return html`<div class="page"><div class="msg">Loading…</div></div>`;
+    const data = this._data;
+    if (!data) return html`<div class="page"><div class="msg">Loading…</div></div>`;
     return html`
       <div class="page">
         <header>
@@ -132,99 +158,96 @@ class FitnessProgressCard extends LitElement {
           <a class="chat" href="https://grok.bot" target="_blank" rel="noreferrer">Chat with Fitness Bot</a>
         </header>
         <nav class="tabs" role="tablist">
-          <button class=${this._tab === "progress" ? "on" : ""} @click=${() => (this._tab = "progress")}>
-            Progress
-          </button>
-          <button class=${this._tab === "ideas" ? "on" : ""} @click=${() => (this._tab = "ideas")}>
-            Food Ideas
-          </button>
+          ${(["progress", "ideas"] as Page[]).map(
+            (page) => html`<button
+              role="tab"
+              aria-selected=${this._page === page}
+              class=${this._page === page ? "on" : ""}
+              @click=${() => (this._page = page)}
+            >
+              ${page === "progress" ? "Progress" : "Food Ideas"}
+            </button>`,
+          )}
         </nav>
-        ${this._tab === "progress"
-          ? this._progress(this._data)
-          : this._tab === "ideas"
-            ? this._ideas(this._data)
-            : this._logs(this._data)}
+        ${this._page === "progress" ? this._progress(data) : this._ideas(data.ideas, data)}
       </div>
     `;
   }
 
   private _progress(data: ProgressPayload): TemplateResult {
+    const over = data.calories !== null && data.calories > data.calorie_budget;
     return html`
       ${this._hero(data.projection)}
       <h2>Latest · ${longDate(data.date)}</h2>
-      <div class="metrics">
+      <div class="grid">
         ${this._metric(
           "Calories",
           data.calories,
           data.calorie_budget,
           "",
           data.calories === null
-            ? ""
-            : data.calories > data.calorie_budget
+            ? "Nothing logged yet"
+            : over
               ? `${(data.calories - data.calorie_budget).toLocaleString()} over`
-              : `${(data.calorie_budget - data.calories).toLocaleString()} under`,
-          data.calories !== null && data.calories > data.calorie_budget ? AMBER : BLUE,
+              : `${(data.calorie_budget - data.calories).toLocaleString()} left`,
+          over ? AMBER : BLUE,
         )}
         ${this._metric(
           "Protein",
           data.protein_g,
           data.protein_goal,
           " g",
-          data.protein_g === null
-            ? data.fiber_g !== null
-              ? `${data.fiber_g} g fiber`
-              : ""
-            : `${Math.max(data.protein_goal - data.protein_g, 0)} g to go${
-                data.fiber_g !== null ? ` · ${data.fiber_g} g fiber` : ""
-              }`,
+          [
+            data.protein_g === null ? "" : `${Math.max(Math.round(data.protein_goal - data.protein_g), 0)} g to go`,
+            data.fiber_g === null ? "" : `${data.fiber_g} g fiber`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           BLUE,
         )}
       </div>
-      <div class="charts">
-        ${this._weightChart(data.projection)}
-        ${this._calorieChart(data)}
+      ${this._today(data)}
+      <div class="grid charts">
+        ${this._weightChart(data.projection)} ${this._calorieChart(data)} ${this._heatmap(data)}
+        ${this._last7(data)}
       </div>
-      ${this._heatmap(data)}
-      ${this._quickLog(data)}
-      <nav class="logs" aria-label="Logs">
-        ${LOG_TABS.map(
-          (tab) => html`<button @click=${() => (this._tab = tab.id)}>${tab.label}</button>`,
+      <h2>Logs</h2>
+      <nav class="pills" aria-label="Logs">
+        ${LOGS.map(
+          (log) =>
+            html`<button class=${this._log === log.id ? "on" : ""} @click=${() => (this._log = log.id)}>
+              ${log.label}
+            </button>`,
         )}
       </nav>
+      ${this._logTable(data)}
     `;
   }
 
   private _hero(p: Projection | null): TemplateResult {
     if (!p) {
       return html`<section class="card hero">
-        <div class="hero-copy">
+        ${this._ring(0, BLUE, "", true)}
+        <div>
           <div class="kicker">Current weight</div>
           <div class="weight">— <span>lbs</span></div>
-          <div class="sub">No weigh-ins yet. Save a weight below.</div>
+          <div class="sub">No weigh-ins yet. Save a weight under Today.</div>
         </div>
       </section>`;
     }
-    const pct = weightPct(p);
-    const remaining =
-      p.remaining === null ? "" : ` · ${p.remaining.toFixed(1)} to go`;
-    const goal = p.goal_weight === null ? "" : ` · goal ${p.goal_weight}`;
-    const ahead = formulaAhead(p);
+    const parts = [`From ${p.start.toFixed(1)}`];
+    if (p.goal_weight !== null) parts.push(`goal ${p.goal_weight}`);
+    if (p.remaining !== null) parts.push(`${p.remaining.toFixed(1)} to go`);
     return html`
       <section class="card hero">
-        ${this._ring(pct, BLUE)}
-        <div class="hero-copy">
+        ${this._ring(weightPct(p), BLUE, "", true)}
+        <div>
           <div class="kicker">Current weight · ${shortDate(p.current_date)}</div>
           <div class="weight-row">
             <div class="weight">${p.current.toFixed(1)} <span>lbs</span></div>
-            <span class="pill ${p.change <= 0 ? "good" : ""}">${signed(p.change)} lbs</span>
+            <span class="pill ${p.change <= 0 ? "good" : ""}"><i></i>${signed(p.change)} lbs</span>
           </div>
-          <div class="sub">From ${p.start.toFixed(1)}${goal}${remaining}</div>
-          ${ahead === null
-            ? nothing
-            : html`<div class="sub ${ahead ? "good-text" : "amber-text"}">
-                ${ahead ? "Ahead of" : "Behind"} the formula
-                ${p.formula_now !== null ? ` (${p.formula_now.toFixed(1)} lb)` : ""}
-              </div>`}
+          <div class="sub">${parts.join(" · ")}</div>
         </div>
       </section>
     `;
@@ -239,121 +262,179 @@ class FitnessProgressCard extends LitElement {
     color: string,
   ): TemplateResult {
     const pct = ringPct(value, goal);
-    const shown = value === null ? "—" : Math.round(value).toLocaleString();
-    const percent = value === null ? "" : `${Math.round(pct * 100)}%`;
     return html`
       <section class="card metric">
-        ${this._ring(pct, color, percent)}
+        ${this._ring(pct, color, value === null ? "" : `${Math.round(pct * 100)}%`)}
         <div>
           <div class="kicker">${label}</div>
-          <div class="num">${shown} <span>/ ${goal.toLocaleString()}${unit}</span></div>
+          <div class="num">
+            ${value === null ? "—" : Math.round(value).toLocaleString()}
+            <span>/ ${goal.toLocaleString()}${unit}</span>
+          </div>
           ${hint ? html`<div class="sub">${hint}</div>` : nothing}
         </div>
       </section>
     `;
   }
 
-  private _ring(pct: number, color: string, label = ""): TemplateResult {
+  private _ring(pct: number, color: string, label: string, large = false): TemplateResult {
     const r = 15.5;
     const c = 2 * Math.PI * r;
     const filled = Math.max(0, Math.min(1, pct));
     return html`
-      <svg class="ring" viewBox="0 0 36 36" aria-hidden="true">
+      <svg class="ring ${large ? "large" : ""}" viewBox="0 0 36 36" aria-hidden="true">
         <circle class="track" cx="18" cy="18" r=${r}></circle>
         ${filled > 0
-          ? html`<circle
-              class="value"
-              cx="18"
-              cy="18"
-              r=${r}
-              stroke=${color}
+          ? svg`<circle class="value" cx="18" cy="18" r=${r} stroke=${color}
               stroke-dasharray=${`${(filled * c).toFixed(2)} ${c.toFixed(2)}`}
-              transform="rotate(-90 18 18)"
-            ></circle>`
+              transform="rotate(-90 18 18)"></circle>`
           : nothing}
-        ${label
-          ? html`<text x="18" y="20.2" text-anchor="middle">${label}</text>`
-          : nothing}
+        ${label ? svg`<text x="18" y="20.4" text-anchor="middle">${label}</text>` : nothing}
       </svg>
     `;
   }
 
-  private _weightChart(p: Projection | null): TemplateResult {
-    const width = 520;
-    const height = 220;
-    if (!p || p.actual.length === 0) {
-      return html`<section class="card chart-card">
-        <div class="chart-title">Weight projection</div>
-        <div class="empty">Save a weigh-in to draw the line.</div>
-      </section>`;
-    }
-    const range = seriesRange([p.actual, p.formula, p.burn]);
-    const actual = plotSeries(p.actual, width, height, range.x0, range.x1, range.yMin, range.yMax);
-    const formula = plotSeries(p.formula, width, height, range.x0, range.x1, range.yMin, range.yMax);
-    const burn = plotSeries(p.burn, width, height, range.x0, range.x1, range.yMin, range.yMax);
-    const yTop = Math.round(range.yMax);
-    const yBot = Math.round(range.yMin);
-    const end = p.goal_date ? shortDate(p.goal_date) : "";
+  private _today(data: ProgressPayload): TemplateResult {
+    const tap = (event: TapEvent, label: string, done: string) => html`
+      <button class=${done ? "done" : ""} ?disabled=${this._busy} @click=${() => this._tap(event)}>
+        ${label}${done ? html`<span>${done}</span>` : nothing}
+      </button>
+    `;
     return html`
-      <section class="card chart-card">
-        <div class="chart-title">Weight projection</div>
-        <div class="legend">
-          <span><i class="swatch" style="background:${BLUE}"></i> Weight</span>
-          <span><i class="swatch" style="background:${AMBER}"></i> Your actual burn</span>
-          <span><i class="swatch dash" style="background:${FORMULA}"></i> Formula burn</span>
+      <section class="card today">
+        <div class="title">Today</div>
+        <div class="today-row">
+          <div class="actions">
+            ${tap("sleep", "Sleep", data.wake ? `up ${clock(data.wake)}` : "")}
+            ${tap("water", "Water", data.water ? "done" : "")}
+            ${tap("quiet", "Quiet time", data.quiet_min ? `${data.quiet_min} min` : "")}
+          </div>
+          <form class="weigh" @submit=${this._saveWeight}>
+            <input
+              type="number"
+              inputmode="decimal"
+              step="0.1"
+              min="80"
+              max="500"
+              aria-label="Weight in pounds"
+              .value=${this._weight}
+              @input=${(event: Event) => (this._weight = (event.target as HTMLInputElement).value)}
+            />
+            <span class="unit">lbs</span>
+            <button class="primary" type="submit" ?disabled=${this._busy}>Save weight</button>
+          </form>
         </div>
-        <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Weight projection">
-          <text class="axis" x="8" y="18">${yTop} lbs</text>
-          <text class="axis" x="8" y="${height - 28}">${yBot} lbs</text>
-          ${end ? html`<text class="axis end" x="${width - 8}" y="${height - 8}">${end}</text>` : nothing}
-          ${formula
-            ? html`<path d=${formula} fill="none" stroke=${FORMULA} stroke-dasharray="4 4" stroke-width="2"></path>`
-            : nothing}
-          ${burn
-            ? html`<path d=${burn} fill="none" stroke=${AMBER} stroke-width="2"></path>`
-            : nothing}
-          <path d=${actual} fill="none" stroke=${BLUE} stroke-width="2.4"></path>
-        </svg>
+        ${this._note ? html`<div class="sub ${this._note.tone}">${this._note.text}</div>` : nothing}
       </section>
     `;
   }
 
+  private _weightChart(p: Projection | null): TemplateResult {
+    if (!p || p.actual.length === 0) {
+      return html`<section class="card">
+        <div class="title">Weight projection</div>
+        <div class="empty">Save a weigh-in to draw the line.</div>
+      </section>`;
+    }
+    const scale = weightScale(p, CHART_W, CHART_H);
+    const end = p.formula.at(-1) ?? p.burn.at(-1) ?? p.actual.at(-1)!;
+    const xTicks = dateTicks(p.actual[0].date, end.date, 4);
+    const ahead = formulaAhead(p);
+    const predicted = p.formula_now === null ? null : p.start - p.formula_now;
+    const actual = p.start - p.current;
+    const barMax = Math.max(predicted ?? 0, actual, 0.1);
+    const goals = [
+      p.projected_date ? `${axisDate(p.projected_date, 0)} (your burn)` : "",
+      p.goal_date ? `${axisDate(p.goal_date, 0)} (formula)` : "",
+    ].filter(Boolean);
+    return html`
+      <section class="card">
+        <div class="title">Weight projection</div>
+        <div class="legend">
+          <span><i style="background:${BLUE}"></i>Weight</span>
+          ${p.burn.length ? html`<span><i style="background:${AMBER}"></i>Your actual burn</span>` : nothing}
+          ${p.formula.length ? html`<span><i class="dash"></i>Formula burn</span>` : nothing}
+        </div>
+        <svg viewBox="0 0 ${CHART_W} ${CHART_H}" role="img" aria-label="Weight projection">
+          ${niceTicks(scale.yMin, scale.yMax, 3).map(
+            (v) => svg`
+              <line class="grid-line" x1=${scale.box.l} x2=${CHART_W - scale.box.r} y1=${scale.y(v)} y2=${scale.y(v)}></line>
+              <text class="axis" x=${scale.box.l - 8} y=${scale.y(v) + 4} text-anchor="end">${Math.round(v)} lbs</text>`,
+          )}
+          ${xTicks.map(
+            (d, i) => svg`<text class="axis" x=${scale.x(d)} y=${CHART_H - 6}
+              text-anchor=${i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"}>${shortDate(d)}</text>`,
+          )}
+          ${p.formula.length
+            ? svg`<path d=${scale.path(p.formula)} fill="none" stroke=${FORMULA} stroke-dasharray="4 4" stroke-width="1.6"></path>`
+            : nothing}
+          ${p.burn.length
+            ? svg`<path d=${scale.path(p.burn)} fill="none" stroke=${AMBER} stroke-width="2"></path>`
+            : nothing}
+          <path d=${scale.path(p.actual)} fill="none" stroke=${BLUE} stroke-width="2.2" stroke-linejoin="round"></path>
+          ${p.goal_date && p.goal_weight !== null
+            ? svg`<circle cx=${scale.x(p.goal_date)} cy=${scale.y(p.goal_weight)} r="3.5" fill=${BLUE}></circle>`
+            : nothing}
+        </svg>
+        ${goals.length ? html`<div class="sub">Goal ${goals.join(" · ")}</div>` : nothing}
+        ${predicted === null
+          ? nothing
+          : html`<div class="versus">
+              <div class="versus-head">
+                <span class="kicker">Loss vs prediction</span>
+                <span class="pill ${ahead ? "good" : "warn"}"><i></i>${ahead ? "Ahead" : "Behind"}</span>
+              </div>
+              ${this._lossBar("Predicted", predicted, barMax, "predicted")}
+              ${this._lossBar("Actual", actual, barMax, "actual")}
+            </div>`}
+      </section>
+    `;
+  }
+
+  private _lossBar(label: string, value: number, max: number, kind: string): TemplateResult {
+    const width = `${Math.max(0, Math.min(1, value / max)) * 100}%`;
+    return html`<div class="loss">
+      <span>${label}</span>
+      <div class="loss-track"><div class="loss-fill ${kind}" style="width:${width}"></div></div>
+      <span class="loss-value">${value.toFixed(1)} lbs</span>
+    </div>`;
+  }
+
   private _calorieChart(data: ProgressPayload): TemplateResult {
-    const width = 520;
-    const height = 220;
     const series = data.calories_series;
     if (series.every((d) => d.calories === null)) {
-      return html`<section class="card chart-card">
-        <div class="chart-title">Net calories</div>
+      return html`<section class="card">
+        <div class="title">Net calories</div>
         <div class="empty">No food totals yet.</div>
       </section>`;
     }
-    const { bars, budgetY, max } = calorieBars(series, width, height);
     const budget = data.calorie_budget;
+    const max = calorieMax(series, budget);
+    const box = { l: 64, r: 52, t: 12, b: 28 };
+    const innerH = CHART_H - box.t - box.b;
+    const y = (v: number) => box.t + innerH - (v / max) * innerH;
+    const bars = calorieBars(series, CHART_W, CHART_H, max, box);
+    const slot = (CHART_W - box.l - box.r) / series.length;
+    const labelEvery = Math.max(1, Math.ceil(series.length / 6));
     return html`
-      <section class="card chart-card">
-        <div class="chart-title">Net calories</div>
-        <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Net calories">
-          <text class="axis" x="8" y="18">${Math.round(max).toLocaleString()} cal</text>
-          <text class="axis" x="8" y="${budgetY + 4}">${budget.toLocaleString()}</text>
-          <line
-            x1="40"
-            x2="${width - 52}"
-            y1=${budgetY}
-            y2=${budgetY}
-            stroke=${FORMULA}
-            stroke-dasharray="3 4"
-          ></line>
+      <section class="card">
+        <div class="title">Net calories</div>
+        <svg viewBox="0 0 ${CHART_W} ${CHART_H}" role="img" aria-label="Net calories">
+          ${niceTicks(0, max, 3).map(
+            (v) => svg`
+              <line class="grid-line" x1=${box.l} x2=${CHART_W - box.r} y1=${y(v)} y2=${y(v)}></line>
+              <text class="axis" x=${box.l - 8} y=${y(v) + 4} text-anchor="end">${v.toLocaleString()} cal</text>`,
+          )}
           ${bars.map(
-            (bar) =>
-              html`<rect
-                x=${bar.x.toFixed(1)}
-                y=${bar.y.toFixed(1)}
-                width=${bar.w.toFixed(1)}
-                height=${Math.max(bar.h, 0).toFixed(1)}
-                fill=${bar.color}
-                rx="1"
-              ></rect>`,
+            (bar) => svg`<rect x=${bar.x.toFixed(1)} y=${bar.y.toFixed(1)} width=${bar.w.toFixed(1)}
+              height=${bar.h.toFixed(1)} fill=${BLUE} rx="1.5"></rect>`,
+          )}
+          <line x1=${box.l} x2=${CHART_W - box.r} y1=${y(budget)} y2=${y(budget)} stroke=${FORMULA} stroke-dasharray="3 4"></line>
+          <text class="axis" x=${CHART_W - box.r + 8} y=${y(budget) + 4}>${budget.toLocaleString()}</text>
+          ${series.map((d, i) =>
+            i % labelEvery === 0 || i === series.length - 1
+              ? svg`<text class="axis" x=${box.l + slot * (i + 0.5)} y=${CHART_H - 6} text-anchor="middle">${shortDate(d.date)}</text>`
+              : nothing,
           )}
         </svg>
       </section>
@@ -362,223 +443,267 @@ class FitnessProgressCard extends LitElement {
 
   private _heatmap(data: ProgressPayload): TemplateResult {
     const meals = data.meals;
-    const summary =
-      meals.total === 0
-        ? "No meal days yet"
-        : `${meals.tracked} of ${meals.total} days · ${meals.streak}-day streak · best ${meals.best}`;
+    const weeks = heatWeeks(data.heatmap);
+    const weekday = ["Sun", "", "Tue", "", "Thu", "", "Sat"];
     return html`
-      <section class="card heat-card">
-        <div class="chart-title">Meal tracking</div>
-        <div class="sub">${summary}</div>
-        <div class="heat-grid">
-          ${data.heatmap.map(
-            (cell) =>
-              html`<div class="cell ${cell.status}" title=${`${cell.date} ${cell.calories ?? ""}`}></div>`,
+      <section class="card">
+        <div class="title">Meal tracking</div>
+        <div class="heat" style="--weeks:${weeks.length}">
+          <span></span>
+          ${weeks.map((w) => html`<span class="month">${w.month}</span>`)}
+          ${weekday.map(
+            (label, row) => html`
+              <span class="weekday">${label}</span>
+              ${weeks.map((w) => {
+                const cell = w.days[row];
+                return cell
+                  ? html`<span
+                      class="cell s-${cell.status}"
+                      title=${`${longDate(cell.date)}${cell.calories === null ? "" : ` · ${cell.calories.toLocaleString()} cal`}`}
+                    ></span>`
+                  : html`<span></span>`;
+              })}
+            `,
           )}
         </div>
-      </section>
-    `;
-  }
-
-  private _quickLog(data: ProgressPayload): TemplateResult {
-    return html`
-      <section class="card quick">
-        <div class="chart-title">Quick log</div>
-        <div class="actions">
-          <button ?disabled=${this._busy !== null} @click=${() => this._run("script.fitness_tap_sleep")}>
-            Sleep
-          </button>
-          <button ?disabled=${this._busy !== null} @click=${() => this._run("script.fitness_tap_water")}>
-            Water${data.water ? " · done" : ""}
-          </button>
-          <button ?disabled=${this._busy !== null} @click=${() => this._run("script.fitness_tap_quiet")}>
-            Quiet${data.quiet_min ? ` · ${data.quiet_min} min` : ""}
-          </button>
+        <div class="heat-legend">
+          <span><i class="cell s-empty"></i>Not tracked</span>
+          <span><i class="cell s-in_progress"></i>In progress</span>
+          <span><i class="cell s-tracked"></i>Tracked</span>
+          <span><i class="cell s-under"></i>At or under ${data.calorie_budget.toLocaleString()}</span>
         </div>
-        <div class="weight-log">
-          <label>
-            Weight
-            <input
-              type="number"
-              step="0.1"
-              .value=${this._weight}
-              @input=${(event: Event) => {
-                this._weight = (event.target as HTMLInputElement).value;
-              }}
-            />
-          </label>
-          <button class="save" ?disabled=${this._busy !== null} @click=${this._saveWeight}>
-            Save weight
-          </button>
+        <div class="sub">
+          ${meals.total === 0
+            ? "No meal days yet"
+            : `${meals.tracked} of ${meals.total} days · ${meals.streak}-day streak · best ${meals.best}`}
         </div>
-        ${this._busy === "ok" ? html`<div class="sub good-text">Saved</div>` : nothing}
-        ${this._busy && this._busy !== "ok" && this._busy !== "busy"
-          ? html`<div class="sub amber-text">${this._busy}</div>`
-          : nothing}
       </section>
     `;
   }
 
-  private _ideas(data: ProgressPayload): TemplateResult {
-    const text = data.ideas.markdown.trim();
+  private _last7(data: ProgressPayload): TemplateResult {
+    const days = data.last7;
+    const logged = days.filter((d) => d.calories !== null);
+    const budget = data.calorie_budget;
+    const max = Math.max(budget * 1.25, ...logged.map((d) => d.calories ?? 0));
+    const w = 340;
+    const h = 150;
+    const base = h - 22;
+    const slot = w / 7;
+    const y = (v: number) => base - (v / max) * (base - 6);
+    const avg = (values: number[]) =>
+      values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;
+    const avgCal = avg(logged.map((d) => d.calories ?? 0));
+    const proteins = days.map((d) => d.protein_g).filter((v): v is number => typeof v === "number");
+    const avgProtein = avg(proteins);
+    const under = logged.filter((d) => d.over === false).length;
     return html`
-      <section class="card ideas">
-        <div class="chart-title">Food ideas</div>
-        ${data.ideas.updated ? html`<div class="sub">${data.ideas.updated}</div>` : nothing}
-        ${text ? this._markdown(text) : html`<div class="empty">Fitness Bot has not sent ideas yet.</div>`}
+      <section class="card">
+        <div class="title">Last 7 days</div>
+        <div class="last7">
+          <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Calories, last 7 days">
+            ${days.map((d, i) => {
+              const top = d.calories === null ? base : y(d.calories);
+              return svg`
+                ${d.calories === null
+                  ? nothing
+                  : svg`<rect x=${i * slot + 4} y=${top} width=${slot - 8} height=${base - top} rx="4" fill=${barColor(d.over)}></rect>`}
+                <text class="axis" x=${i * slot + slot / 2} y=${h - 4} text-anchor="middle">${new Date(`${d.date}T12:00:00`)
+                  .toLocaleDateString("en-US", { weekday: "short" })
+                  .slice(0, 2)}</text>`;
+            })}
+            <line x1="0" x2=${w} y1=${y(budget)} y2=${y(budget)} stroke=${FORMULA} stroke-dasharray="3 4" stroke-width="1"></line>
+          </svg>
+          <div class="stats">
+            <div><b>${avgCal === null ? "—" : avgCal.toLocaleString()}</b><span>Avg cal</span></div>
+            <div><b>${avgProtein === null ? "—" : `${avgProtein} g`}</b><span>Avg protein</span></div>
+            <div><b>${under}/${logged.length}</b><span>Under budget</span></div>
+          </div>
+        </div>
+        <div class="sub">
+          ${shortDate(days[0].date)} – ${shortDate(days[6].date)} · dashed = ${budget.toLocaleString()} budget
+        </div>
       </section>
     `;
   }
 
-  private _logs(data: ProgressPayload): TemplateResult {
-    const back = html`<button class="back" @click=${() => (this._tab = "progress")}>Progress</button>`;
-    if (this._tab === "food") return html`${back}${this._foodTable(data.food)}`;
-    if (this._tab === "weekly") return html`${back}${this._weeklyTable(data.weekly)}`;
-    if (this._tab === "weigh-ins") return html`${back}${this._weighTable(data.weigh_ins)}`;
-    if (this._tab === "activity") return html`${back}${this._activityTable(data.activity)}`;
-    if (this._tab === "sleep") return html`${back}${this._sleepTable(data.sleep)}`;
-    return html`${back}${this._workoutTable(data.workouts)}`;
+  private _logTable(data: ProgressPayload): TemplateResult {
+    switch (this._log) {
+      case "food":
+        return this._table(
+          [{ label: "Day" }, { label: "Cal", num: true }, { label: "Protein", num: true }, { label: "Fiber", num: true }, { label: "Status" }],
+          data.food.map((row) => {
+            const diff = row.calories === null ? null : row.calories - row.calorie_budget;
+            return [
+              { text: longDate(row.date) },
+              { text: num(row.calories) },
+              { text: num(row.protein_g) },
+              { text: num(row.fiber_g) },
+              diff === null
+                ? { text: "—" }
+                : diff > 0
+                  ? { text: `+${diff.toLocaleString()}`, tone: "amber" }
+                  : { text: "On target", tone: "good" },
+            ];
+          }),
+        );
+      case "weekly":
+        return this._table(
+          [
+            { label: "Week" },
+            { label: "Cal", num: true },
+            { label: "Protein", num: true },
+            { label: "Fiber", num: true },
+            { label: "vs cal" },
+            { label: "vs protein" },
+          ],
+          data.weekly.map((row) => [
+            { text: `${shortDate(row.start)} – ${shortDate(row.end)}${row.current ? " · now" : ""}` },
+            { text: row.calories.toLocaleString() },
+            { text: `${row.protein_g} g` },
+            { text: `${row.fiber_g} g` },
+            weeklyCalories(row),
+            weeklyProtein(row),
+          ]),
+        );
+      case "weigh-ins":
+        return this._table(
+          [{ label: "Day" }, { label: "Weight", num: true }, { label: "Notes" }],
+          data.weigh_ins.map((row) => [{ text: longDate(row.date) }, { text: row.weight_lbs.toFixed(1) }, { text: row.notes }]),
+        );
+      case "activity":
+        return this._table(
+          [{ label: "Day" }, { label: "Steps", num: true }],
+          data.activity.map((row) => [{ text: longDate(row.date) }, { text: row.steps.toLocaleString() }]),
+        );
+      case "sleep":
+        return this._table(
+          [{ label: "Night" }, { label: "Bed", num: true }, { label: "Up", num: true }, { label: "Sleep" }],
+          data.sleep.map((row) => [
+            { text: longDate(row.date) },
+            { text: clock(row.bedtime) },
+            { text: clock(row.wake) },
+            { text: duration(row.hours), tone: row.band === "green" ? "good" : row.band === "amber" ? "amber" : "" },
+          ]),
+        );
+      case "workouts":
+        if (data.workouts.length === 0) return html`<section class="card table"><div class="empty">Nothing here yet.</div></section>`;
+        return html`<section class="card table">
+          <ul class="workouts">
+            ${data.workouts.map(
+              (row) => html`<li class=${row.done ? "done" : ""}>
+                <span class="check" aria-label=${row.done ? "Done" : "Not done"}>${row.done ? "✓" : ""}</span>
+                <span>${row.date ? longDate(row.date) : "—"}</span>
+                <span class="note">${row.note ?? ""}</span>
+              </li>`,
+            )}
+          </ul>
+        </section>`;
+    }
   }
 
-  private _foodTable(rows: FoodRow[]): TemplateResult {
-    return this._table(
-      "Food",
-      ["Date", "Calories", "Protein", "Fiber"],
-      rows,
-      (row) => [
-        longDate(row.date),
-        row.calories === null ? "—" : String(row.calories),
-        row.protein_g === null ? "—" : `${row.protein_g} g`,
-        row.fiber_g === null ? "—" : `${row.fiber_g} g`,
-      ],
-      (row) => (row.under === false ? "over" : ""),
-    );
-  }
-
-  private _weeklyTable(rows: WeeklyRow[]): TemplateResult {
-    return this._table(
-      "Weekly",
-      ["Week", "Days", "Calories", "Protein", "Under"],
-      rows,
-      (row) => [
-        `${shortDate(row.start)} – ${shortDate(row.end)}`,
-        String(row.days),
-        String(row.calories),
-        `${row.protein_g} g`,
-        `${row.days_under}/${row.days}`,
-      ],
-    );
-  }
-
-  private _weighTable(rows: WeighInRow[]): TemplateResult {
-    return this._table(
-      "Weigh-ins",
-      ["Date", "Weight", "Notes"],
-      rows,
-      (row) => [longDate(row.date), `${row.weight_lbs} lb`, row.notes || ""],
-    );
-  }
-
-  private _activityTable(rows: ActivityRow[]): TemplateResult {
-    return this._table(
-      "Activity",
-      ["Date", "Steps"],
-      rows,
-      (row) => [longDate(row.date), row.steps.toLocaleString()],
-    );
-  }
-
-  private _sleepTable(rows: SleepRow[]): TemplateResult {
-    return this._table(
-      "Sleep",
-      ["Date", "Hours", "Band"],
-      rows,
-      (row) => [longDate(row.date), row.hours === null ? "—" : String(row.hours), row.band || ""],
-    );
-  }
-
-  private _workoutTable(rows: WorkoutRow[]): TemplateResult {
-    return this._table(
-      "Workouts",
-      ["Date", "Done", "Note"],
-      rows,
-      (row) => [row.date ? longDate(row.date) : "—", row.done ? "yes" : "no", row.note || ""],
-    );
-  }
-
-  private _table<T>(
-    title: string,
-    headers: string[],
-    rows: T[],
-    cells: (row: T) => string[],
-    rowClass: (row: T) => string = () => "",
-  ): TemplateResult {
+  private _table(columns: Column[], rows: Cell[][]): TemplateResult {
+    if (rows.length === 0) return html`<section class="card table"><div class="empty">Nothing here yet.</div></section>`;
     return html`
-      <section class="card table-card">
-        <div class="chart-title">${title}</div>
-        ${rows.length === 0
-          ? html`<div class="empty">Nothing here yet.</div>`
-          : html`<table>
-              <thead>
-                <tr>
-                  ${headers.map((h) => html`<th>${h}</th>`)}
-                </tr>
-              </thead>
-              <tbody>
-                ${rows.map(
-                  (row) => html`<tr class=${rowClass(row)}>
-                    ${cells(row).map((cell) => html`<td>${cell}</td>`)}
-                  </tr>`,
+      <section class="card table">
+        <table>
+          <thead>
+            <tr>
+              ${columns.map((c) => html`<th class=${c.num ? "n" : ""}>${c.label}</th>`)}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(
+              (row) => html`<tr>
+                ${row.map(
+                  (cell, i) => html`<td class="${columns[i].num ? "n" : ""} ${cell.tone ?? ""}">${cell.text}</td>`,
                 )}
-              </tbody>
-            </table>`}
+              </tr>`,
+            )}
+          </tbody>
+        </table>
       </section>
     `;
   }
 
-  private _markdown(text: string): TemplateResult {
-    return html`<div class="md">
-      ${text.split("\n").map((line) => {
-        if (line.startsWith("## ")) return html`<h3>${line.slice(3)}</h3>`;
-        if (line.startsWith("# ")) return html`<h3>${line.slice(2)}</h3>`;
-        if (line.startsWith("- ")) return html`<li>${line.slice(2)}</li>`;
-        if (!line.trim()) return html`<div class="md-gap"></div>`;
-        return html`<p>${line}</p>`;
-      })}
+  private _ideas(ideas: Ideas | null, data: ProgressPayload): TemplateResult {
+    if (!ideas) {
+      return html`<section class="card"><div class="empty">Fitness Bot has not sent ideas yet.</div></section>`;
+    }
+    const meals = ideas.meals ?? [];
+    const tagged = meals.some((meal) => meal.items.some((item) => item.tag));
+    return html`
+      <h2>Ideas${ideas.title ? ` · ${ideas.title}` : ""}</h2>
+      ${tagged
+        ? html`<div class="tag-legend">
+            ${(Object.keys(TAGS) as IdeaTag[]).map(
+              (tag) => html`<span><b class="chip ${tag}">${TAGS[tag].label}</b>${TAGS[tag].hint}</span>`,
+            )}
+          </div>`
+        : nothing}
+      <div class="sub">
+        ${ideas.note ?? `Budget ${data.calorie_budget.toLocaleString()} cal · ${data.protein_goal} g protein`}
+      </div>
+      ${meals.length
+        ? html`<div class="grid meals">
+            ${meals.map(
+              (meal) => html`<section class="card meal">
+                <div class="meal-head"><span>${meal.name}</span><span>${meal.items.length}</span></div>
+                ${meal.items.map((item) => this._idea(item))}
+              </section>`,
+            )}
+          </div>`
+        : nothing}
+      ${ideas.markdown?.trim() ? html`<section class="card">${markdown(ideas.markdown)}</section>` : nothing}
+    `;
+  }
+
+  private _idea(item: IdeaItem): TemplateResult {
+    return html`<div class="idea">
+      <div>${item.text}</div>
+      <div class="chips">
+        ${item.tag ? html`<b class="chip ${item.tag}">${TAGS[item.tag].label}</b>` : nothing}
+        ${item.calories !== undefined ? html`<b class="chip">${item.calories.toLocaleString()} cal</b>` : nothing}
+        ${item.protein_g !== undefined ? html`<b class="chip protein">${item.protein_g} g protein</b>` : nothing}
+      </div>
     </div>`;
   }
 
-  private async _run(entityId: string): Promise<void> {
-    if (!this.hass) return;
-    this._busy = "busy";
+  private async _tap(event: TapEvent): Promise<void> {
+    if (!this._hass) return;
+    this._busy = true;
     try {
-      const [, service] = entityId.split(".");
-      await this.hass.callService("script", service);
-      await this._load();
-      this._busy = "ok";
+      const result = await this._hass.callWS<{ response: { message: string; accepted: boolean } }>({
+        type: "call_service",
+        domain: "fitness_log",
+        service: "tap",
+        service_data: { event },
+        return_response: true,
+      });
+      this._note = { text: result.response.message, tone: result.response.accepted ? "good" : "" };
     } catch (err) {
-      this._busy = err instanceof Error ? err.message : "Tap failed";
+      this._note = { text: errorText(err, "The tap did not save"), tone: "amber" };
+    } finally {
+      this._busy = false;
     }
   }
 
-  private async _saveWeight(): Promise<void> {
-    if (!this.hass) return;
+  private async _saveWeight(event: Event): Promise<void> {
+    event.preventDefault();
+    if (!this._hass || !this._data) return;
     const value = Number(this._weight);
-    if (!Number.isFinite(value) || value <= 0) {
-      this._busy = "Enter a weight";
+    if (!Number.isFinite(value) || value < 80 || value > 500) {
+      this._note = { text: "Enter a weight from 80 to 500 lbs", tone: "amber" };
       return;
     }
-    this._busy = "busy";
+    this._busy = true;
     try {
-      await this.hass.callService("input_number", "set_value", {
-        entity_id: "input_number.fitness_weight",
-        value,
-      });
-      await this.hass.callService("script", "fitness_log_weight");
-      await this._load();
-      this._busy = "ok";
+      await this._hass.callService("fitness_log", "set_day", { date: this._data.date, weight_lbs: value });
+      this._note = { text: `Saved ${value.toFixed(1)} lbs for ${longDate(this._data.date)}`, tone: "good" };
     } catch (err) {
-      this._busy = err instanceof Error ? err.message : "Save failed";
+      this._note = { text: errorText(err, "The weight did not save"), tone: "amber" };
+    } finally {
+      this._busy = false;
     }
   }
 
@@ -588,37 +713,40 @@ class FitnessProgressCard extends LitElement {
       .page {
         box-sizing: border-box;
         min-height: 100%;
-        max-width: 1080px;
+        max-width: 1160px;
         margin: 0 auto;
-        padding: 20px 20px 48px;
+        padding: 24px 24px 56px;
       }
       header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        margin-bottom: 8px;
+        margin-bottom: 12px;
       }
       h1 {
         margin: 0;
-        font-size: 32px;
-        font-weight: 700;
-        letter-spacing: -0.04em;
-      }
-      h2 {
-        margin: 28px 0 12px;
-        font-size: 22px;
+        font-size: 30px;
         font-weight: 700;
         letter-spacing: -0.03em;
       }
-      .chat,
-      .logs button,
-      .back,
-      .actions button,
-      .save,
-      .tabs button {
+      h2 {
+        margin: 32px 0 12px;
+        font-size: 22px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      button,
+      input,
+      .chat {
         font: inherit;
+      }
+      button {
         cursor: pointer;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.6;
       }
       .chat {
         display: inline-flex;
@@ -634,13 +762,11 @@ class FitnessProgressCard extends LitElement {
       }
       .tabs {
         display: flex;
-        gap: 16px;
-        border-bottom: 1px solid var(--fl-stroke);
-        margin-bottom: 16px;
+        gap: 18px;
+        margin-bottom: 24px;
       }
       .tabs button {
-        margin: 0;
-        padding: 8px 0 10px;
+        padding: 6px 0;
         border: 0;
         background: none;
         color: var(--fl-muted);
@@ -652,85 +778,106 @@ class FitnessProgressCard extends LitElement {
       }
       .card {
         box-sizing: border-box;
+        min-width: 0;
         border: 1px solid var(--fl-stroke);
         border-radius: var(--fl-radius);
         background: var(--fl-card);
-        padding: 16px 18px;
+        padding: 20px;
       }
-      .hero,
-      .metric {
-        display: flex;
-        align-items: center;
-        gap: 18px;
-      }
-      .hero {
-        padding: 20px 22px;
-      }
-      .metrics,
-      .charts {
+      .grid {
         display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
       }
-      .metrics {
-        grid-template-columns: 1fr 1fr;
-      }
       .charts {
-        grid-template-columns: 1fr 1fr;
         margin-top: 12px;
       }
+      .title {
+        font-size: 16px;
+        font-weight: 650;
+        margin-bottom: 12px;
+      }
       .kicker {
-        font-size: 11px;
-        letter-spacing: 0.08em;
+        font-size: 12px;
+        letter-spacing: 0.04em;
         text-transform: uppercase;
         color: var(--fl-muted);
-        margin-bottom: 4px;
-      }
-      .weight-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-      .weight {
-        font-size: 40px;
-        font-weight: 700;
-        letter-spacing: -0.04em;
-        line-height: 1;
-      }
-      .weight span,
-      .num span {
-        font-size: 15px;
-        font-weight: 500;
-        color: var(--fl-muted);
-      }
-      .num {
-        font-size: 28px;
-        font-weight: 700;
-        letter-spacing: -0.03em;
       }
       .sub {
         margin-top: 6px;
         color: var(--fl-muted);
         font-size: 13px;
       }
+      .good {
+        color: var(--fl-green);
+      }
+      .amber {
+        color: var(--fl-orange);
+      }
+      .empty,
+      .msg {
+        color: var(--fl-muted);
+        padding: 8px 0;
+        font-size: 14px;
+      }
+      .hero,
+      .metric {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .hero {
+        padding: 20px 24px;
+      }
+      .weight-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 4px 0;
+      }
+      .weight {
+        font-size: 40px;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        line-height: 1.05;
+      }
+      .weight span,
+      .num span {
+        font-size: 15px;
+        font-weight: 400;
+        color: var(--fl-muted);
+        letter-spacing: 0;
+      }
+      .num {
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        margin-top: 2px;
+      }
       .pill {
         display: inline-flex;
         align-items: center;
+        gap: 6px;
         height: 22px;
-        padding: 0 8px;
+        padding: 0 9px;
         border-radius: 999px;
         background: var(--fl-hover);
+        color: var(--fl-muted);
         font-size: 12px;
         font-weight: 600;
+      }
+      .pill i {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
       }
       .pill.good {
         background: var(--fl-pill);
         color: var(--fl-green);
       }
-      .good-text {
-        color: var(--fl-green);
-      }
-      .amber-text {
+      .pill.warn {
         color: var(--fl-orange);
       }
       .ring {
@@ -738,194 +885,424 @@ class FitnessProgressCard extends LitElement {
         height: 72px;
         flex: 0 0 auto;
       }
-      .hero .ring {
-        width: 88px;
-        height: 88px;
+      .ring.large {
+        width: 104px;
+        height: 104px;
       }
-      .ring .track {
-        fill: none;
-        stroke: var(--fl-track);
-        stroke-width: 3;
-      }
+      .ring .track,
       .ring .value {
         fill: none;
-        stroke-width: 3;
+        stroke-width: 3.2;
+      }
+      .ring .track {
+        stroke: var(--fl-track);
+      }
+      .ring .value {
         stroke-linecap: round;
       }
       .ring text {
         fill: var(--fl-fg);
-        font-size: 7px;
+        font-size: 7.5px;
         font-weight: 700;
       }
-      .chart-title {
-        font-size: 15px;
-        font-weight: 650;
-        margin-bottom: 8px;
+      .today {
+        margin-top: 12px;
       }
-      .legend {
+      .today .title {
+        margin-bottom: 10px;
+      }
+      .today-row {
         display: flex;
         flex-wrap: wrap;
+        justify-content: space-between;
         gap: 12px;
+      }
+      .actions,
+      .weigh,
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .actions button,
+      .pills button,
+      .primary {
+        height: 38px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--fl-raised);
+        color: var(--fl-fg);
+        font-size: 14px;
+      }
+      .actions button span {
+        margin-left: 6px;
+        color: var(--fl-green);
+        font-size: 13px;
+      }
+      .actions button:hover:not(:disabled),
+      .pills button:hover {
+        background: var(--fl-hover);
+      }
+      .pills button {
+        color: var(--fl-muted);
+      }
+      .pills button.on,
+      .primary {
+        background: var(--fl-fg);
+        color: var(--fl-bg);
+      }
+      .weigh input {
+        width: 88px;
+        height: 38px;
+        box-sizing: border-box;
+        padding: 0 12px;
+        border: 1px solid var(--fl-stroke);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--fl-fg);
+        text-align: right;
+      }
+      .unit {
+        color: var(--fl-muted);
+        font-size: 13px;
+      }
+      .legend,
+      .heat-legend,
+      .tag-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
         font-size: 12px;
         color: var(--fl-muted);
+      }
+      .legend {
         margin-bottom: 8px;
       }
-      .swatch {
+      .legend i {
         display: inline-block;
-        width: 14px;
-        height: 3px;
+        width: 12px;
+        height: 2px;
         margin-right: 6px;
         vertical-align: middle;
-        border-radius: 2px;
+      }
+      .legend i.dash {
+        background: repeating-linear-gradient(90deg, var(--fl-formula) 0 3px, transparent 3px 5px);
       }
       svg {
         display: block;
         width: 100%;
         height: auto;
+        overflow: visible;
       }
       .axis {
         fill: var(--fl-faint);
-        font-size: 11px;
+        font-size: 12px;
       }
-      .axis.end {
-        text-anchor: end;
+      .grid-line {
+        stroke: var(--fl-stroke);
+        stroke-width: 1;
       }
-      .heat-card,
-      .quick,
-      .ideas,
-      .table-card {
-        margin-top: 12px;
+      .versus {
+        margin-top: 18px;
+        padding-top: 16px;
+        border-top: 1px solid var(--fl-stroke);
       }
-      .heat-grid {
+      .versus-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+      }
+      .loss {
         display: grid;
-        grid-template-columns: repeat(14, minmax(0, 1fr));
-        grid-auto-rows: 16px;
-        gap: 4px;
-        margin-top: 10px;
+        grid-template-columns: 72px 1fr auto;
+        align-items: center;
+        gap: 12px;
+        font-size: 13px;
+        margin-top: 6px;
       }
-      .cell {
-        width: 100%;
-        height: 16px;
+      .loss-track {
+        height: 6px;
         border-radius: 3px;
-        background: var(--fl-empty);
+        background: var(--fl-track);
+        overflow: hidden;
       }
-      .cell.under {
-        background: var(--fl-green);
+      .loss-fill {
+        height: 100%;
+        border-radius: 3px;
       }
-      .cell.over {
-        background: var(--fl-orange);
+      .loss-fill.predicted {
+        background: var(--fl-formula);
       }
-      .cell.in_progress {
+      .loss-fill.actual {
         background: var(--fl-blue);
       }
-      .actions,
-      .logs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
+      .loss-value {
+        font-variant-numeric: tabular-nums;
       }
-      .logs {
-        margin-top: 16px;
-      }
-      .actions button,
-      .logs button,
-      .back,
-      .save {
-        height: 36px;
-        padding: 0 14px;
-        border: 1px solid var(--fl-stroke);
-        border-radius: 12px;
-        background: var(--fl-card);
-        color: var(--fl-fg);
-      }
-      .actions button:hover,
-      .logs button:hover,
-      .back:hover {
-        background: var(--fl-hover);
-      }
-      .save {
-        background: var(--fl-fg);
-        color: var(--fl-bg);
-        border: 0;
-      }
-      .weight-log {
-        display: flex;
-        gap: 8px;
-        align-items: end;
-        margin-top: 12px;
-      }
-      label {
-        display: flex;
-        flex-direction: column;
+      .heat {
+        display: grid;
+        grid-template-columns: 30px repeat(var(--weeks), minmax(6px, 16px));
         gap: 4px;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .month,
+      .weekday {
+        font-size: 11px;
+        color: var(--fl-faint);
+        white-space: nowrap;
+        overflow: visible;
+      }
+      .cell {
+        display: inline-block;
+        aspect-ratio: 1;
+        width: 100%;
+        border-radius: 4px;
+        background: var(--fl-empty);
+      }
+      .cell.s-in_progress {
+        background: var(--fl-heat-progress);
+      }
+      .cell.s-tracked {
+        background: var(--fl-heat-tracked);
+      }
+      .cell.s-under {
+        background: var(--fl-heat-under);
+      }
+      .heat-legend i.cell {
+        width: 11px;
+        margin-right: 6px;
+        vertical-align: -1px;
+        border-radius: 3px;
+      }
+      .last7 {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 20px;
+        align-items: start;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 14px 20px;
+      }
+      .stats b {
+        display: block;
+        font-size: 20px;
+        letter-spacing: -0.02em;
+      }
+      .stats span {
         font-size: 12px;
         color: var(--fl-muted);
-        flex: 1;
       }
-      input {
-        height: 36px;
-        padding: 0 10px;
-        border: 1px solid var(--fl-stroke);
-        border-radius: 12px;
-        background: transparent;
-        color: var(--fl-fg);
-        font: inherit;
+      .table {
+        margin-top: 16px;
+        padding: 0;
+        max-height: 460px;
+        overflow: auto;
       }
-      .empty,
-      .msg {
-        color: var(--fl-muted);
-        padding: 12px 0;
-      }
-      .back {
-        margin-bottom: 12px;
+      .table .empty {
+        padding: 16px 20px;
       }
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 13px;
+        font-size: 14px;
       }
       th,
       td {
+        padding: 10px 12px;
         text-align: left;
-        padding: 8px 6px;
         border-bottom: 1px solid var(--fl-stroke);
       }
       th {
+        position: sticky;
+        top: 0;
+        background: var(--fl-raised);
+        font-weight: 500;
+        font-size: 13px;
+      }
+      td {
+        background: var(--fl-card);
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      th.n,
+      td.n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .workouts {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .workouts li {
+        display: grid;
+        grid-template-columns: 22px auto 1fr;
+        gap: 10px;
+        align-items: center;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--fl-stroke);
+        font-size: 14px;
+      }
+      .workouts li:last-child {
+        border-bottom: 0;
+      }
+      .workouts .check {
+        width: 16px;
+        height: 16px;
+        border: 1px solid var(--fl-stroke);
+        border-radius: 4px;
+        font-size: 12px;
+        line-height: 16px;
+        text-align: center;
+      }
+      .workouts li.done .check {
+        background: var(--fl-fg);
+        color: var(--fl-bg);
+      }
+      .workouts .note {
+        text-align: right;
         color: var(--fl-muted);
+        font-size: 13px;
+      }
+      .tag-legend {
+        margin-bottom: 8px;
+        align-items: center;
+      }
+      .tag-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .meals {
+        margin-top: 20px;
+      }
+      .meal {
+        padding: 0;
+        overflow: hidden;
+      }
+      .meal-head {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px 16px;
+        background: var(--fl-raised);
+        font-size: 13px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .meal-head span:last-child {
+        color: var(--fl-faint);
+        font-weight: 400;
+      }
+      .idea {
+        padding: 12px 16px;
+        border-top: 1px solid var(--fl-stroke);
+        font-size: 14px;
+        line-height: 1.4;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: var(--fl-hover);
+        color: var(--fl-muted);
+        font-size: 12px;
         font-weight: 500;
       }
-      tr.over td:nth-child(2) {
-        color: var(--fl-orange);
+      .chip.favorite {
+        border-color: var(--fl-green);
+        color: var(--fl-green);
+        background: var(--fl-pill);
+      }
+      .chip.new {
+        border-color: var(--fl-blue);
+        color: var(--fl-blue);
+        background: var(--fl-blue-soft);
+      }
+      .chip.protein {
+        color: var(--fl-blue);
+        background: var(--fl-blue-soft);
       }
       .md h3 {
-        margin: 16px 0 8px;
-        font-size: 18px;
+        margin: 12px 0 8px;
+        font-size: 17px;
       }
       .md p,
       .md li {
         margin: 0 0 6px;
         line-height: 1.45;
+        font-size: 14px;
       }
       .md li {
         margin-left: 18px;
       }
-      .md-gap {
-        height: 8px;
-      }
-      @media (max-width: 760px) {
-        .metrics,
-        .charts {
-          grid-template-columns: 1fr;
+      @media (max-width: 820px) {
+        .page {
+          padding: 16px 12px 40px;
         }
-        h1 {
-          font-size: 26px;
+        .grid {
+          grid-template-columns: minmax(0, 1fr);
         }
         .weight {
-          font-size: 32px;
+          font-size: 34px;
+        }
+        .ring.large {
+          width: 84px;
+          height: 84px;
+        }
+        .charts .axis {
+          font-size: 18px;
+        }
+        .last7 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .stats {
+          grid-template-columns: repeat(3, auto);
+          justify-content: start;
         }
       }
     `,
   ];
+}
+
+function num(value: number | null): string {
+  return value === null ? "—" : value.toLocaleString();
+}
+
+function errorText(err: unknown, fallback: string): string {
+  if (typeof err === "object" && err !== null && "message" in err) {
+    const message = (err as { message: unknown }).message;
+    if (typeof message === "string" && message) return message;
+  }
+  return fallback;
+}
+
+function markdown(text: string): TemplateResult {
+  return html`<div class="md">
+    ${text.split("\n").map((line) => {
+      if (line.startsWith("## ")) return html`<h3>${line.slice(3)}</h3>`;
+      if (line.startsWith("# ")) return html`<h3>${line.slice(2)}</h3>`;
+      if (line.startsWith("- ")) return html`<li>${line.slice(2)}</li>`;
+      if (!line.trim()) return nothing;
+      return html`<p>${line}</p>`;
+    })}
+  </div>`;
 }
 
 customElements.define("fitness-progress-card", FitnessProgressCard);

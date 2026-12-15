@@ -10,6 +10,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -34,6 +35,7 @@ from .const import (
     DEFAULT_WAKE_GRACE_MIN,
     DEFAULT_WAKE_TARGET,
     DOMAIN,
+    SIGNAL_UPDATED,
 )
 from .progress import habits_start
 from .store import FitnessStore
@@ -113,6 +115,7 @@ class FitnessLog:
     def async_notify(self) -> None:
         for listener in list(self._listeners):
             listener()
+        async_dispatcher_send(self.hass, SIGNAL_UPDATED)
 
     def today(self, now: datetime | None = None) -> date:
         """Logical fitness date for now."""

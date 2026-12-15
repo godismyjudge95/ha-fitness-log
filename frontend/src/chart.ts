@@ -1,17 +1,9 @@
-import type { DayBar, HeatCell, Projection, WeightPoint } from "./ha-types";
+import type { DayBar, HeatCell, Projection, WeeklyRow, WeightPoint } from "./ha-types";
 
-export const GREEN = "#00c972";
 export const AMBER = "#f59e0b";
 export const BLUE = "#3b82f6";
 export const EMPTY = "#2a2a2a";
 export const FORMULA = "#94a3b8";
-
-export function heatColor(status: HeatCell["status"]): string {
-  if (status === "under") return GREEN;
-  if (status === "over") return AMBER;
-  if (status === "in_progress") return BLUE;
-  return EMPTY;
-}
 
 export function barColor(over: boolean | null): string {
   if (over === true) return AMBER;
@@ -26,19 +18,38 @@ export function signed(value: number, digits = 1): string {
   return text;
 }
 
+function at(iso: string): Date {
+  return new Date(`${iso}T12:00:00`);
+}
+
 export function shortDate(iso: string): string {
-  return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
+  return at(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 export function longDate(iso: string): string {
-  return new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  return at(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+/** "Jan 17, 2027" when the year is not `thisYear`, else "Jan 17". */
+export function axisDate(iso: string, thisYear: number): string {
+  const day = at(iso);
+  if (day.getFullYear() === thisYear) return shortDate(iso);
+  return day.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+export function monthLabel(iso: string): string {
+  return at(iso).toLocaleDateString("en-US", { month: "short" });
+}
+
+/** Wall-clock HH:MM from a stored ISO time. Stored times are already in Home Assistant's zone. */
+export function clock(iso: string | null): string {
+  return iso ? iso.slice(11, 16) : "—";
+}
+
+export function duration(hours: number | null): string {
+  if (hours === null) return "—";
+  const minutes = Math.round(hours * 60);
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
 export function ringPct(value: number | null, goal: number): number {
@@ -60,49 +71,73 @@ export interface PlotBox {
   b: number;
 }
 
-const BOX: PlotBox = { l: 40, r: 52, t: 10, b: 22 };
+export const BOX: PlotBox = { l: 64, r: 52, t: 12, b: 28 };
 
-function epoch(iso: string): number {
-  return new Date(`${iso}T12:00:00`).getTime();
+export function epoch(iso: string): number {
+  return at(iso).getTime();
 }
 
-export function plotSeries(
-  points: WeightPoint[],
-  width: number,
-  height: number,
-  x0: number,
-  x1: number,
-  yMin: number,
-  yMax: number,
-  box: PlotBox = BOX,
-): string {
-  if (points.length === 0 || x1 === x0) return "";
-  const innerW = width - box.l - box.r;
-  const innerH = height - box.t - box.b;
-  const span = yMax - yMin || 1;
-  return points
-    .map((point, i) => {
-      const x = box.l + ((epoch(point.date) - x0) / (x1 - x0)) * innerW;
-      const y = box.t + ((yMax - point.weight) / span) * innerH;
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
+/** Maps dates and values into the plot area of a `width` × `height` chart. */
+export class Scale {
+  constructor(
+    readonly width: number,
+    readonly height: number,
+    readonly x0: number,
+    readonly x1: number,
+    readonly yMin: number,
+    readonly yMax: number,
+    readonly box: PlotBox = BOX,
+  ) {}
+
+  x(iso: string): number {
+    const innerW = this.width - this.box.l - this.box.r;
+    const span = this.x1 - this.x0 || 1;
+    return this.box.l + ((epoch(iso) - this.x0) / span) * innerW;
+  }
+
+  y(value: number): number {
+    const innerH = this.height - this.box.t - this.box.b;
+    const span = this.yMax - this.yMin || 1;
+    return this.box.t + ((this.yMax - value) / span) * innerH;
+  }
+
+  path(points: WeightPoint[]): string {
+    return points
+      .map((p, i) => `${i === 0 ? "M" : "L"}${this.x(p.date).toFixed(1)},${this.y(p.weight).toFixed(1)}`)
+      .join(" ");
+  }
 }
 
-export function seriesRange(series: WeightPoint[][]): {
-  x0: number;
-  x1: number;
-  yMin: number;
-  yMax: number;
-} {
-  const points = series.flat();
-  if (points.length === 0) return { x0: 0, x1: 1, yMin: 0, yMax: 1 };
-  const xs = points.map((p) => epoch(p.date));
-  const ys = points.map((p) => p.weight);
-  const yMin = Math.min(...ys);
-  const yMax = Math.max(...ys);
-  const pad = Math.max((yMax - yMin) * 0.12, 2);
-  return { x0: Math.min(...xs), x1: Math.max(...xs), yMin: yMin - pad, yMax: yMax + pad };
+/** Round tick values from `min` to `max`, about `count` of them. */
+export function niceTicks(min: number, max: number, count = 3): number[] {
+  const raw = (max - min) / Math.max(count - 1, 1);
+  if (!(raw > 0)) return [min];
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? raw;
+  const ticks: number[] = [];
+  for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) ticks.push(v);
+  return ticks;
+}
+
+/** `count` evenly spaced ISO dates from `start` to `end`. */
+export function dateTicks(start: string, end: string, count = 5): string[] {
+  const a = epoch(start);
+  const b = epoch(end);
+  if (b <= a) return [start];
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(a + ((b - a) * i) / (count - 1));
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+}
+
+export function weightScale(p: Projection, width: number, height: number): Scale {
+  const points = [...p.actual, ...p.formula, ...p.burn];
+  const xs = points.map((pt) => epoch(pt.date));
+  const ys = points.map((pt) => pt.weight);
+  const lo = Math.min(...ys);
+  const hi = Math.max(...ys);
+  const pad = Math.max((hi - lo) * 0.08, 2);
+  return new Scale(width, height, Math.min(...xs), Math.max(...xs), lo - pad, hi + pad);
 }
 
 export interface CalorieBar {
@@ -110,37 +145,75 @@ export interface CalorieBar {
   y: number;
   w: number;
   h: number;
-  color: string;
+  over: boolean | null;
 }
 
+/** One bar per day, scaled to `max` calories. */
 export function calorieBars(
   days: DayBar[],
   width: number,
   height: number,
+  max: number,
   box: PlotBox = BOX,
-): { bars: CalorieBar[]; budgetY: number; max: number } {
+): CalorieBar[] {
   const innerW = width - box.l - box.r;
   const innerH = height - box.t - box.b;
-  const budget = days.find((d) => d.calorie_budget)?.calorie_budget ?? 1750;
-  const max = Math.max(budget * 1.4, ...days.map((d) => d.calories ?? 0), 1);
-  const gap = days.length > 40 ? 1 : 2;
-  const w = Math.max(1, innerW / days.length - gap);
-  const bars = days.map((day, i) => {
-    const value = day.calories ?? 0;
-    const h = day.calories === null ? 0 : (value / max) * innerH;
-    return {
-      x: box.l + (i / days.length) * innerW + gap / 2,
-      y: box.t + innerH - h,
-      w,
-      h,
-      color: barColor(day.over),
-    };
+  const slot = innerW / Math.max(days.length, 1);
+  const gap = Math.min(slot * 0.25, 6);
+  return days.map((day, i) => {
+    const h = day.calories === null ? 0 : (day.calories / max) * innerH;
+    return { x: box.l + i * slot + gap / 2, y: box.t + innerH - h, w: Math.max(slot - gap, 1), h, over: day.over };
   });
-  const budgetY = box.t + innerH - (budget / max) * innerH;
-  return { bars, budgetY, max };
+}
+
+/** Top of the calorie axis: the highest day or 1.4 × budget, rounded up to a tick step. */
+export function calorieMax(days: DayBar[], budget: number): number {
+  const top = Math.max(budget * 1.4, ...days.map((d) => d.calories ?? 0));
+  const ticks = niceTicks(0, top, 3);
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : top;
+  return Math.ceil(top / step) * step;
 }
 
 export function formulaAhead(projection: Projection | null): boolean | null {
   if (!projection || projection.formula_now === null) return null;
   return projection.current <= projection.formula_now;
+}
+
+export interface HeatWeek {
+  /** Month name when this column starts a new month, else "". */
+  month: string;
+  /** Seven cells, Sunday first. Missing future days are null. */
+  days: (HeatCell | null)[];
+}
+
+/** Week columns for the meal grid. The server starts `cells` on a Sunday. */
+export function heatWeeks(cells: HeatCell[]): HeatWeek[] {
+  const weeks: HeatWeek[] = [];
+  let lastMonth = "";
+  for (let i = 0; i < cells.length; i += 7) {
+    const days: (HeatCell | null)[] = cells.slice(i, i + 7);
+    while (days.length < 7) days.push(null);
+    const month = monthLabel(cells[i].date);
+    weeks.push({ month: month === lastMonth ? "" : month, days });
+    lastMonth = month;
+  }
+  return weeks;
+}
+
+export type Tone = "good" | "amber" | "";
+
+/** Calories vs the 7-day budget, or days logged while the week is not complete. */
+export function weeklyCalories(row: WeeklyRow): { text: string; tone: Tone } {
+  if (row.days < 7) return { text: `${row.days}/7 days`, tone: "" };
+  const diff = row.calories - row.calorie_budget;
+  if (diff > 0) return { text: `${diff.toLocaleString()} over`, tone: "amber" };
+  return { text: `${(-diff).toLocaleString()} under`, tone: "good" };
+}
+
+/** Protein vs 7 × the goal, or grams so far while the week is not complete. */
+export function weeklyProtein(row: WeeklyRow): { text: string; tone: Tone } {
+  if (row.days < 7) return { text: `${Math.round(row.protein_g)} / ${row.protein_goal}`, tone: "" };
+  const short = Math.round(row.protein_goal - row.protein_g);
+  if (short > 0) return { text: `${short} g short`, tone: "amber" };
+  return { text: "Met", tone: "good" };
 }

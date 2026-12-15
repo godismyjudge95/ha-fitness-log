@@ -5,9 +5,10 @@ from __future__ import annotations
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_UPDATED
 from .frontend import async_register_frontend
 from .hub import FitnessLog, FitnessLogConfigEntry
 from .services import async_register_services
@@ -33,6 +34,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FitnessLogConfigEntry) -
     entry.runtime_data = data
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_dispatcher_send(hass, SIGNAL_UPDATED)
     return True
 
 

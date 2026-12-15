@@ -24,7 +24,7 @@ Home Assistant helpers cannot back-date a day. This store can. Corrections use `
 | `fitness_log.set_day` | Partial upsert. `steps_merge: max` keeps the higher step count |
 | `fitness_log.import_days` | Migration |
 | `fitness_log.get_days` | Fitness Bot read path (max 400 days) |
-| `fitness_log.set_ideas` | Weekly food-ideas snapshot from Fitness Bot |
+| `fitness_log.set_ideas` | Weekly food ideas from Fitness Bot: `meals` (cards with tagged items), `markdown`, or both |
 | `fitness_log.set_workouts` | Optional workout list |
 
 Each tap also fires a `fitness_log_tap` event.
@@ -35,7 +35,9 @@ Goal weight and goal date belong in the integration **options**, not in a visibl
 
 ## Card
 
-The integration serves `custom:fitness-progress-card` as a full-page panel: Grok-style rings, weight projection, net calories, meal heatmap, food ideas, and log tables. Put it on a panel view as the only card. Green and amber only. No red "failed" calorie color.
+The integration serves `custom:fitness-progress-card` as a full-page panel that matches the Grok progress page: weight ring, today's calories and protein, a Today row (sleep, water, and quiet taps, and a weight field), weight projection with loss vs prediction, net calories, a meal grid (week columns, Sunday on top), the last 7 days, log tables, and Food Ideas. Put it on a panel view as the only card. Green and amber only. No red "failed" calorie color.
+
+The card subscribes to `fitness_log/subscribe` over the websocket, so a phone tap or a Fitness Bot write shows at once. Its buttons call `fitness_log.tap` and `fitness_log.set_day` directly. It does not need helpers or scripts.
 
 ## Migration
 

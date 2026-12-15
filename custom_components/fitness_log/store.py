@@ -135,9 +135,9 @@ class FitnessStore:
         """The last food-ideas snapshot."""
         return deepcopy(self._ideas) if self._ideas else None
 
-    def set_ideas(self, markdown: str, updated: str | None = None) -> dict[str, Any]:
-        """Replace the food-ideas snapshot."""
-        self._ideas = {"markdown": markdown, "updated": updated}
+    def set_ideas(self, ideas: dict[str, Any]) -> dict[str, Any]:
+        """Replace the food-ideas snapshot (title, note, meals, markdown, updated)."""
+        self._ideas = deepcopy(ideas)
         self._changed()
         return deepcopy(self._ideas)
 

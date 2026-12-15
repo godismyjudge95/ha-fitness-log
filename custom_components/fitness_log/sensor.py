@@ -10,7 +10,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfMass, UnitOfTime
+from homeassistant.const import UnitOfMass, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.entity_registry import RegistryEntryHider
@@ -19,18 +19,11 @@ from homeassistant.util import dt as dt_util
 
 from .hub import FitnessLog, FitnessLogConfigEntry
 from .progress import (
-    activity_rows,
     food_rows,
     habit_grid,
-    heatmap_days,
-    last7_calories,
     quiet_met,
-    sleep_rows,
     streak,
     wake_met,
-    weekly_rows,
-    weigh_in_rows,
-    weight_projection,
 )
 from .tap import record_datetime
 
@@ -61,7 +54,6 @@ async def async_setup_entry(
             FoodDaysSensor(data),
             IdeasSensor(data),
             WorkoutsSensor(data),
-            HiddenProgressSensor(data),
         ]
     )
 
@@ -332,20 +324,13 @@ class FoodDaysSensor(FitnessSensor):
 
     @property
     def native_value(self) -> int:
-        return len(food_rows(self._data.store.all_days(), self._day()))
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        days = self._data.store.all_days()
-        today = self._day()
-        return {
-            "days": food_rows(days, today),
-            "weekly": weekly_rows(days, today),
-            "weigh_ins": weigh_in_rows(days),
-            "sleep": sleep_rows(days, today),
-            "activity": activity_rows(days, today),
-            "last7": last7_calories(days, today),
-        }
+        return len(
+            food_rows(
+                self._data.store.all_days(),
+                self._day(),
+                budget=self._data.options.calorie_budget,
+            )
+        )
 
 
 class IdeasSensor(FitnessSensor):
@@ -356,15 +341,12 @@ class IdeasSensor(FitnessSensor):
 
     @property
     def native_value(self) -> str:
-        ideas = self._data.store.ideas()
-        if not ideas or not ideas.get("markdown"):
-            return "none"
-        return "set"
+        return "set" if self._data.store.ideas() else "none"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         ideas = self._data.store.ideas() or {}
-        return {"markdown": ideas.get("markdown") or "", "updated": ideas.get("updated")}
+        return {"updated": ideas.get("updated")}
 
 
 class WorkoutsSensor(FitnessSensor):
@@ -380,51 +362,3 @@ class WorkoutsSensor(FitnessSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"items": self._data.store.workouts()}
-
-
-class HiddenProgressSensor(FitnessSensor):
-    """Projection and heatmap for the private card. Hidden from the UI."""
-
-    _hidden = True
-    _attr_entity_registry_visible_default = False
-    _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:chart-line"
-
-    def __init__(self, data: FitnessLog) -> None:
-        super().__init__(data, "fitness_progress_summary", "Progress summary")
-
-    @property
-    def native_value(self) -> str:
-        projection = self._projection()
-        if projection is None:
-            return "unknown"
-        return str(projection["current"])
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        days = self._data.store.all_days()
-        today = self._day()
-        record = self._today()
-        options = self._data.options
-        return {
-            "date": today.isoformat(),
-            "calories": record.get("calories"),
-            "calorie_budget": record.get("calorie_budget") or options.calorie_budget,
-            "protein_g": record.get("protein_g"),
-            "protein_goal": record.get("protein_goal") or options.protein_goal,
-            "fiber_g": record.get("fiber_g"),
-            "fiber_goal": record.get("fiber_goal") or options.fiber_goal,
-            "last7": last7_calories(days, today),
-            "heatmap": heatmap_days(days, today),
-            "projection": self._projection(),
-        }
-
-    def _projection(self) -> dict[str, Any] | None:
-        options = self._data.options
-        return weight_projection(
-            self._data.store.all_days(),
-            self._day(),
-            start_weight=options.start_weight,
-            goal_weight=options.goal_weight,
-            goal_date=options.goal_date,
-        )

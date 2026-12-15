@@ -19,6 +19,7 @@ import voluptuous as vol
 from .const import (
     DOMAIN,
     EVENT_TAP,
+    IDEA_TAGS,
     MAX_GET_DAYS,
     SERVICE_GET_DAYS,
     SERVICE_IMPORT_DAYS,
@@ -47,7 +48,30 @@ GET_DAYS_SCHEMA = vol.Schema(
     {vol.Required("start_date"): cv.string, vol.Required("end_date"): cv.string}
 )
 IMPORT_SCHEMA = vol.Schema({vol.Required("days"): vol.All(list, [dict])})
-IDEAS_SCHEMA = vol.Schema({vol.Required("markdown"): cv.string, vol.Optional("updated"): cv.string})
+IDEA_ITEM_SCHEMA = vol.Schema(
+    {
+        vol.Required("text"): cv.string,
+        vol.Optional("tag"): vol.In(IDEA_TAGS),
+        vol.Optional("calories"): vol.All(vol.Coerce(int), vol.Range(min=0)),
+        vol.Optional("protein_g"): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    }
+)
+IDEAS_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("title"): cv.string,
+            vol.Optional("note"): cv.string,
+            vol.Optional("meals"): [
+                vol.Schema(
+                    {vol.Required("name"): cv.string, vol.Required("items"): [IDEA_ITEM_SCHEMA]}
+                )
+            ],
+            vol.Optional("markdown"): cv.string,
+            vol.Optional("updated"): cv.string,
+        }
+    ),
+    cv.has_at_least_one_key("meals", "markdown"),
+)
 WORKOUTS_SCHEMA = vol.Schema({vol.Required("workouts"): vol.All(list, [dict])})
 
 
@@ -123,6 +147,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             await _after_write(hass, data, [stored])
         hass.bus.async_fire(
             EVENT_TAP,
+            IDEA_TAGS,
             {
                 "event": event,
                 "accepted": result.accepted,
@@ -185,8 +210,9 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def set_ideas(call: ServiceCall) -> None:
         data = _log(hass)
-        updated = call.data.get("updated") or dt_util.now().isoformat()
-        data.store.set_ideas(call.data["markdown"], updated)
+        ideas = dict(call.data)
+        ideas.setdefault("updated", dt_util.now().isoformat())
+        data.store.set_ideas(ideas)
         await data.store.async_save()
         data.async_notify()
 

@@ -30,6 +30,11 @@ DEFAULT_HABITS_START: Final = "2026-12-15"
 
 EVENT_TAP: Final = "fitness_log_tap"
 
+# Dispatcher signal after any write or entry setup. The card subscription listens.
+SIGNAL_UPDATED: Final = f"{DOMAIN}_updated"
+
+IDEA_TAGS: Final = ("favorite", "had_once", "new")
+
 STORAGE_KEY: Final = "fitness_log"
 STORAGE_VERSION: Final = 1
 

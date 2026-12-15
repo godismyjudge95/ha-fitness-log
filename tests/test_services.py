@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date
 
 from homeassistant.core import HomeAssistant
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous as vol
 
 from custom_components.fitness_log.const import DOMAIN
 
@@ -108,7 +110,46 @@ async def test_sleep_bed_then_wake_time_in_bed(
 
 async def test_set_ideas(hass: HomeAssistant, setup_entry: MockConfigEntry) -> None:
     await hass.services.async_call(
-        DOMAIN, "set_ideas", {"markdown": "## Eggs\n- omelette"}, blocking=True
+        DOMAIN,
+        "set_ideas",
+        {
+            "title": "Sat Dec 12 to Fri Dec 18",
+            "meals": [
+                {
+                    "name": "Breakfast",
+                    "items": [
+                        {
+                            "text": "Egg McMuffin",
+                            "tag": "favorite",
+                            "calories": 495,
+                            "protein_g": 36,
+                        }
+                    ],
+                }
+            ],
+        },
+        blocking=True,
     )
     assert hass.states.get("sensor.fitness_food_ideas").state == "set"
-    assert "Eggs" in hass.states.get("sensor.fitness_food_ideas").attributes["markdown"]
+    ideas = setup_entry.runtime_data.store.ideas()
+    assert ideas["meals"][0]["items"][0]["calories"] == 495
+    assert ideas["updated"]
+
+
+async def test_set_ideas_needs_meals_or_markdown(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "set_ideas", {"title": "x"}, blocking=True)
+
+
+async def test_set_ideas_rejects_an_unknown_tag(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_ideas",
+            {"meals": [{"name": "Lunch", "items": [{"text": "Soup", "tag": "failed"}]}]},
+            blocking=True,
+        )

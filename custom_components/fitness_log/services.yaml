@@ -95,8 +95,19 @@ get_days:
 
 set_ideas:
   fields:
+    title:
+      example: "Sat Dec 12 – Fri Dec 18"
+      selector:
+        text:
+    note:
+      example: "Budget 1,750 cal · 120 g protein"
+      selector:
+        text:
+    meals:
+      example: '[{"name": "Breakfast", "items": [{"text": "Egg McMuffin + Greek yogurt", "tag": "favorite", "calories": 495, "protein_g": 36}]}]'
+      selector:
+        object:
     markdown:
-      required: true
       selector:
         text:
           multiline: true

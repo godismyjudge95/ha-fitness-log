@@ -90,9 +90,12 @@
     },
     "set_ideas": {
       "name": "Set food ideas",
-      "description": "Replace the weekly food-ideas snapshot. Fitness Bot is the source.",
+      "description": "Replace the weekly food-ideas snapshot. Fitness Bot is the source. Send meals, markdown, or both.",
       "fields": {
-        "markdown": { "name": "Markdown", "description": "The weekly list." },
+        "title": { "name": "Title", "description": "The week, for example Sat Dec 12 – Fri Dec 18." },
+        "note": { "name": "Note", "description": "One line under the title, for example the budget." },
+        "meals": { "name": "Meals", "description": "List of {name, items}. Each item is {text, tag, calories, protein_g}. tag is favorite, had_once, or new." },
+        "markdown": { "name": "Markdown", "description": "Free text under the meals. Headings (#, ##) and list items (-) only." },
         "updated": { "name": "Updated", "description": "ISO time. Defaults to now." }
       }
     },

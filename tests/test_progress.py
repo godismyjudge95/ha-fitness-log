@@ -8,11 +8,14 @@ from zoneinfo import ZoneInfo
 from custom_components.fitness_log.progress import (
     activity_rows,
     calorie_series,
+    food_rows,
     habit_grid,
+    heatmap_days,
     last7_calories,
     meal_stats,
     streak,
     water_met,
+    weekly_rows,
     weight_projection,
 )
 from custom_components.fitness_log.tap import parse_hhmm
@@ -80,7 +83,7 @@ def test_last7_marks_over_under() -> None:
         {"date": "2026-12-15", "calories": 1600, "calorie_budget": 1750},
         {"date": "2026-12-16", "calories": 2000, "calorie_budget": 1750},
     ]
-    rows = last7_calories(days, date(2026, 12, 16))
+    rows = last7_calories(days, date(2026, 12, 16), budget=1750)
     assert rows[-1]["over"] is True
     assert rows[-2]["over"] is False
 
@@ -123,7 +126,7 @@ def test_meal_stats_counts_logged_days_and_best_streak() -> None:
 
 def test_calorie_series_fills_the_window() -> None:
     days = [{"date": "2026-12-15", "calories": 1600, "calorie_budget": 1750}]
-    rows = calorie_series(days, date(2026, 12, 16), window=4)
+    rows = calorie_series(days, date(2026, 12, 16), budget=1750, window=4)
     assert [row["date"] for row in rows] == [
         "2026-12-15",
         "2026-12-16",
@@ -141,3 +144,52 @@ def test_activity_rows_skip_days_without_steps() -> None:
     rows = activity_rows(days, date(2026, 12, 15), window=7)
     assert [row["date"] for row in rows] == ["2026-12-15", "2026-12-13"]
     assert rows[0]["steps"] == 8000
+
+
+def test_budget_option_applies_when_the_day_has_no_budget() -> None:
+    days = [{"date": "2026-12-15", "calories": 1900}]
+    assert last7_calories(days, date(2026, 12, 15), budget=2000)[-1]["over"] is False
+    assert food_rows(days, date(2026, 12, 15), budget=1800)[0]["under"] is False
+
+
+def test_heatmap_starts_on_sunday_and_marks_status() -> None:
+    days = [
+        {"date": "2026-12-08", "calories": 1600},  # Tuesday
+        {"date": "2026-12-09", "calories": 2100},
+        {"date": "2026-12-10", "protein_g": 80},
+    ]
+    cells = heatmap_days(days, date(2026, 12, 12), budget=1750)
+    assert cells[0]["date"] == "2026-12-06"
+    assert date.fromisoformat(cells[0]["date"]).weekday() == 6
+    status = {cell["date"]: cell["status"] for cell in cells}
+    assert status["2026-12-07"] == "empty"
+    assert status["2026-12-08"] == "under"
+    assert status["2026-12-09"] == "tracked"
+    assert status["2026-12-10"] == "tracked"
+    assert status["2026-12-12"] == "in_progress"
+    assert cells[-1]["date"] == "2026-12-12"
+
+
+def test_weekly_rows_start_on_the_first_food_weekday() -> None:
+    # 2026-10-17 is a Saturday, so weeks run Saturday to Friday.
+    days = [
+        {"date": "2026-10-17", "calories": 1800, "protein_g": 100},
+        {"date": "2026-10-23", "calories": 1700, "protein_g": 120},
+        {"date": "2026-10-24", "calories": 2000, "protein_g": 90},
+    ]
+    rows = weekly_rows(days, date(2026, 10, 25), budget=1750, protein_goal=120)
+    assert [(row["start"], row["end"]) for row in rows] == [
+        ("2026-10-24", "2026-10-30"),
+        ("2026-10-17", "2026-10-23"),
+    ]
+    assert rows[0]["current"] is True
+    assert rows[1]["current"] is False
+    assert rows[1]["days"] == 2
+    assert rows[1]["calories"] == 3500
+    assert rows[1]["days_under"] == 1
+    assert rows[1]["calorie_budget"] == 1750 * 7
+    assert rows[1]["protein_goal"] == 840
+
+
+def test_weekly_rows_empty_without_food() -> None:
+    assert weekly_rows([], date(2026, 10, 25), budget=1750, protein_goal=120) == []

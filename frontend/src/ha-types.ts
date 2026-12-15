@@ -7,6 +7,12 @@ export interface HassEntity {
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
   themes?: { darkMode?: boolean };
+  connection: {
+    subscribeMessage<T>(
+      callback: (message: T) => void,
+      message: Record<string, unknown>,
+    ): Promise<() => Promise<void>>;
+  };
   callWS<T>(message: Record<string, unknown>): Promise<T>;
   callService(
     domain: string,
@@ -40,6 +46,7 @@ export interface Projection {
 export interface DayBar {
   date: string;
   calories: number | null;
+  protein_g?: number | null;
   calorie_budget: number;
   over: boolean | null;
 }
@@ -47,7 +54,7 @@ export interface DayBar {
 export interface HeatCell {
   date: string;
   calories: number | null;
-  status: "empty" | "in_progress" | "under" | "over";
+  status: "empty" | "in_progress" | "tracked" | "under";
 }
 
 export interface MealStats {
@@ -69,12 +76,14 @@ export interface FoodRow {
 export interface WeeklyRow {
   start: string;
   end: string;
+  current: boolean;
   days: number;
+  days_under: number;
   calories: number;
   protein_g: number;
   fiber_g: number;
-  days_under: number;
-  net_cal: number;
+  calorie_budget: number;
+  protein_goal: number;
 }
 
 export interface WeighInRow {
@@ -102,6 +111,23 @@ export interface WorkoutRow {
   note?: string;
 }
 
+export type IdeaTag = "favorite" | "had_once" | "new";
+
+export interface IdeaItem {
+  text: string;
+  tag?: IdeaTag;
+  calories?: number;
+  protein_g?: number;
+}
+
+export interface Ideas {
+  title?: string;
+  note?: string;
+  meals?: { name: string; items: IdeaItem[] }[];
+  markdown?: string;
+  updated?: string;
+}
+
 export interface ProgressPayload {
   date: string;
   calories: number | null;
@@ -109,16 +135,15 @@ export interface ProgressPayload {
   protein_g: number | null;
   protein_goal: number;
   fiber_g: number | null;
-  fiber_goal: number;
   water: boolean;
   quiet_min: number | null;
-  steps: number | null;
+  wake: string | null;
   last7: DayBar[];
   calories_series: DayBar[];
   heatmap: HeatCell[];
   meals: MealStats;
   projection: Projection | null;
-  ideas: { markdown: string; updated: string | null };
+  ideas: Ideas | null;
   food: FoodRow[];
   weekly: WeeklyRow[];
   weigh_ins: WeighInRow[];

@@ -57,10 +57,13 @@ curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_day" \
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
   -d '{"date":"2026-12-14","calories":2190,"protein_g":84,"fiber_g":2}'
 
-# weekly food ideas (markdown that the Food Ideas view shows)
+# weekly food ideas (the Food Ideas tab). tag is favorite, had_once, or new.
+# markdown is optional free text under the meal cards.
 curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_ideas" \
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
-  -d '{"markdown":"## This week\n- …"}'
+  -d '{"title":"Sat Dec 12 – Fri Dec 18","note":"Budget 1,750 cal · 120 g protein",
+       "meals":[{"name":"Breakfast","items":[
+         {"text":"Egg McMuffin + Greek yogurt","tag":"favorite","calories":495,"protein_g":36}]}]}'
 
 # optional workouts
 curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_workouts" \
@@ -80,7 +83,7 @@ Dashboard path: `/fitness-log` (http://10.0.4.147/fitness-log). One panel view h
 
 Chat with Fitness Bot is a URL shortcut to https://grok.bot. Do not embed grok.bot in an iframe (frame-blocking headers).
 
-Weight helper: `input_number.fitness_weight`. The Progress view Save weight button runs `script.fitness_log_weight`.
+The Today row on the card calls `fitness_log.tap` and `fitness_log.set_day` directly (weight goes on the current fitness date). It does not use `input_number.fitness_weight` or `script.fitness_log_weight`. The tap scripts are still for the phone widgets.
 
 ## 7. Migration
 
