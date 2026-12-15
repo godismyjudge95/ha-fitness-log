@@ -94,7 +94,7 @@
       "fields": {
         "title": { "name": "Title", "description": "The week, for example Sat Dec 12 – Fri Dec 18." },
         "note": { "name": "Note", "description": "One line under the title, for example the budget." },
-        "meals": { "name": "Meals", "description": "List of {name, items}. Each item is {text, tag, calories, protein_g}. tag is favorite, had_once, or new." },
+        "meals": { "name": "Meals", "description": "List of meals. Each meal has name and items. Each item has text, and optional tag (favorite, had_once, or new), calories, and protein_g." },
         "markdown": { "name": "Markdown", "description": "Free text under the meals. Headings (#, ##) and list items (-) only." },
         "updated": { "name": "Updated", "description": "ISO time. Defaults to now." }
       }
@@ -103,7 +103,7 @@
       "name": "Set workouts",
       "description": "Replace the workout list.",
       "fields": {
-        "workouts": { "name": "Workouts", "description": "List of {date, done, note}." }
+        "workouts": { "name": "Workouts", "description": "List of workouts. Each has date, done, and note." }
       }
     }
   }
