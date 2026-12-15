@@ -13,19 +13,25 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
+from .burn import BodyProfile
 from .const import (
+    CONF_ACTIVITY,
+    CONF_BIRTH_DATE,
     CONF_CALORIE_BUDGET,
     CONF_DAY_START,
     CONF_FIBER_GOAL,
     CONF_GOAL_DATE,
     CONF_GOAL_WEIGHT,
+    CONF_HEIGHT_IN,
     CONF_NOTIFY,
     CONF_PROTEIN_GOAL,
     CONF_QUIET_GOAL_MIN,
+    CONF_SEX,
     CONF_START_WEIGHT,
     CONF_STEPS_ENTITY,
     CONF_WAKE_GRACE_MIN,
     CONF_WAKE_TARGET,
+    DEFAULT_ACTIVITY,
     DEFAULT_CALORIE_BUDGET,
     DEFAULT_DAY_START,
     DEFAULT_FIBER_GOAL,
@@ -61,6 +67,25 @@ class FitnessOptions:
     notify: str | None
     steps_entity: str | None
     habits_from: date
+    profile: BodyProfile | None
+
+
+def _profile(raw: Any) -> BodyProfile | None:
+    """Body profile for the burn formula, or None until height, birth date, and sex are set."""
+    height = raw.get(CONF_HEIGHT_IN)
+    sex = raw.get(CONF_SEX)
+    try:
+        birth = parse_date(raw[CONF_BIRTH_DATE]) if raw.get(CONF_BIRTH_DATE) else None
+    except ValueError:
+        birth = None
+    if not height or birth is None or sex not in ("male", "female"):
+        return None
+    return BodyProfile(
+        height_in=float(height),
+        birth_date=birth,
+        sex=sex,
+        activity=float(raw.get(CONF_ACTIVITY) or DEFAULT_ACTIVITY),
+    )
 
 
 def options_from_entry(entry: ConfigEntry) -> FitnessOptions:
@@ -87,6 +112,7 @@ def options_from_entry(entry: ConfigEntry) -> FitnessOptions:
         notify=raw.get(CONF_NOTIFY) or None,
         steps_entity=raw.get(CONF_STEPS_ENTITY) or None,
         habits_from=habits_start(raw.get("habits_start", DEFAULT_HABITS_START)),
+        profile=_profile(raw),
     )
 
 

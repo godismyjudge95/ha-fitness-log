@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
+from .burn import BodyProfile, burn_check, project
 from .const import DEFAULT_HABITS_START
 from .tap import (
     bed_clock_hours,
@@ -382,84 +383,65 @@ def statistic_point(record: dict[str, Any], field: str) -> float | None:
 
 def weight_projection(
     days: list[dict[str, Any]],
+    today: date,
     *,
     start_weight: float | None,
     goal_weight: float | None,
     goal_date: date | None,
+    budget: int,
+    profile: BodyProfile | None,
 ) -> dict[str, Any] | None:
-    """Formula line vs actual rate. Returns None when there is not enough data.
+    """Weigh-ins, predicted vs actual loss, and burn projections to the goal.
 
-    `formula_on_current_date` is the formula weight on the date of the last
-    weigh-in, so it compares with `current` on the same day.
+    Returns None without weigh-ins. Prediction and projections need `profile`;
+    projections also need `goal_weight`. See burn.py for the method.
     """
-    weights = [
-        (parse_date(record["date"]), float(record["weight_lbs"]))
-        for record in days
-        if record.get("weight_lbs") is not None
-    ]
-    if not weights:
+    by_date: dict[date, float] = {}
+    for record in days:
+        if record.get("weight_lbs") is not None:
+            by_date[parse_date(record["date"])] = float(record["weight_lbs"])
+    if not by_date:
         return None
-    weights.sort()
-    first_date, first_weight = weights[0]
-    last_date, last_weight = weights[-1]
-    start = start_weight if start_weight is not None else first_weight
-    start_on = first_date
-    elapsed = max((last_date - start_on).days, 1)
-    actual_rate = (last_weight - start) / elapsed
-    remaining = None if goal_weight is None else round(last_weight - goal_weight, 2)
-    change = round(last_weight - start, 2)
-    projected_on_goal = None
-    projected_date = None
-    formula_on_current_date = None
-    formula_points: list[dict[str, Any]] = []
-    if goal_weight is not None and goal_date is not None and goal_date > start_on:
-        total = (goal_date - start_on).days
-        formula_rate = (goal_weight - start) / total
-        formula_on_current_date = round(start + formula_rate * (last_date - start_on).days, 2)
-        projected_on_goal = round(start + actual_rate * total, 2)
-        if actual_rate < 0:
-            days_to_goal = (goal_weight - last_weight) / actual_rate
-            projected_date = (last_date + timedelta(days=round(days_to_goal))).isoformat()
-        cursor = start_on
-        step = max(total // 24, 1)
-        while cursor <= goal_date:
-            formula_points.append(
-                {
-                    "date": cursor.isoformat(),
-                    "weight": round(start + formula_rate * (cursor - start_on).days, 2),
-                }
-            )
-            cursor += timedelta(days=step)
-        if formula_points[-1]["date"] != goal_date.isoformat():
-            formula_points.append({"date": goal_date.isoformat(), "weight": round(goal_weight, 2)})
-    actual_points = [{"date": day.isoformat(), "weight": round(value, 2)} for day, value in weights]
-    burn_points: list[dict[str, Any]] = []
-    if goal_date is not None and goal_date > last_date:
-        span = (goal_date - last_date).days
-        step = max(span // 24, 1)
-        cursor = last_date
-        while cursor <= goal_date:
-            burned = last_weight + actual_rate * (cursor - last_date).days
-            burn_points.append({"date": cursor.isoformat(), "weight": round(burned, 2)})
-            cursor += timedelta(days=step)
-        if burn_points[-1]["date"] != goal_date.isoformat():
-            burned = last_weight + actual_rate * (goal_date - last_date).days
-            burn_points.append({"date": goal_date.isoformat(), "weight": round(burned, 2)})
-    return {
-        "current": round(last_weight, 2),
-        "current_date": last_date.isoformat(),
+    points = sorted(by_date.items())
+    latest_day, latest_lbs = points[-1]
+    start = start_weight if start_weight is not None else points[0][1]
+    result: dict[str, Any] = {
+        "current": round(latest_lbs, 2),
+        "current_date": latest_day.isoformat(),
         "start": round(start, 2),
-        "change": change,
-        "remaining": remaining,
+        "change": round(latest_lbs - start, 2),
+        "remaining": None if goal_weight is None else round(latest_lbs - goal_weight, 2),
         "goal_weight": goal_weight,
         "goal_date": goal_date.isoformat() if goal_date else None,
-        "formula_on_current_date": formula_on_current_date,
-        "projected_on_goal_date": projected_on_goal,
-        "projected_date": projected_date,
-        "actual": actual_points,
-        "formula": formula_points,
-        "burn": burn_points,
+        "actual": [{"date": day.isoformat(), "weight": round(lbs, 2)} for day, lbs in points],
+        "predicted_loss": None,
+        "actual_loss": round(start - latest_lbs, 2),
+        "formula": [],
+        "burn": [],
+        "goal_date_formula": None,
+        "goal_date_burn": None,
     }
+    if profile is None:
+        return result
+    check = burn_check(days, today, points, start, profile)
+    result["predicted_loss"] = round(check["predicted"], 2)
+    if goal_weight is None or latest_lbs <= goal_weight:
+        return result
+    for key, scale in (("formula", 1.0), ("burn", check["ratio"])):
+        weights = project(latest_lbs, latest_day, goal_weight, budget, profile, scale)
+        result[key] = _weekly_points(latest_day, weights)
+        result[f"goal_date_{key}"] = (latest_day + timedelta(days=len(weights) - 1)).isoformat()
+    return result
+
+
+def _weekly_points(start: date, weights: list[float]) -> list[dict[str, Any]]:
+    """Every 7th daily weight plus the last, for the chart."""
+    last = len(weights) - 1
+    return [
+        {"date": (start + timedelta(days=i)).isoformat(), "weight": round(weights[i], 2)}
+        for i in range(len(weights))
+        if i % 7 == 0 or i == last
+    ]
 
 
 def calorie_series(

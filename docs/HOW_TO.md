@@ -9,7 +9,7 @@ Public repository: https://github.com/godismyjudge95/ha-fitness-log
 1. Take a full Home Assistant backup before the first install. This box already had automatic backup `8417b104` from 2026-12-14 04:55.
 2. Add the public GitHub repository `godismyjudge95/ha-fitness-log` in Settings → Devices & services → Marketplace (custom repository, category Integration).
 3. Download it, restart Home Assistant if Marketplace asks, then add **Fitness Log**.
-4. Open the integration options. Set wake 06:00, grace 15 min, quiet 30, calorie 1750, protein 120, fiber 30, day start 03:00. Set start weight, weight target, and target date only here. They must not go in git.
+4. Open the integration options. Set wake 06:00, grace 15 min, quiet 30, calorie 1750, protein 120, fiber 30, day start 03:00. Set start weight, weight target, and target date only here. For "Loss vs prediction" and the burn lines, also set height, birth date, and sex (activity factor defaults to 1.375). These must not go in git.
 
 Live box: Marketplace custom repo is added, Fitness Log is set up, scripts and the `fitness-log` dashboard are in place.
 
@@ -70,6 +70,8 @@ curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_workouts" \
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
   -d '{"workouts":[{"date":"2026-12-14","done":true,"note":"walk"}]}'
 ```
+
+`set_day` also takes `exercise_cal` (the exercise credit in kcal, already scaled, for example 75% of the workout burn) and `food_partial` (true when the food log for that day is not complete). The predicted loss on the card uses both, the same way as the Fitness Bot progress page.
 
 `steps_merge` defaults to `max`. Weight from Omada uses `set_day` with `weight_lbs`.
 

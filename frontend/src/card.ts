@@ -11,9 +11,9 @@ import {
   clock,
   dateTicks,
   duration,
-  formulaAhead,
   heatWeeks,
   longDate,
+  lossAhead,
   niceTicks,
   ringPct,
   shortDate,
@@ -23,7 +23,15 @@ import {
   weightPct,
   weightScale,
 } from "./chart";
-import type { HomeAssistant, IdeaItem, IdeaTag, Ideas, ProgressPayload, Projection } from "./ha-types";
+import type {
+  HomeAssistant,
+  IdeaItem,
+  IdeaTag,
+  Ideas,
+  ProgressPayload,
+  Projection,
+  WeightPoint,
+} from "./ha-types";
 import { tokens } from "./styles";
 
 declare const __CARD_VERSION__: string;
@@ -337,15 +345,20 @@ class FitnessProgressCard extends LitElement {
       </section>`;
     }
     const scale = weightScale(p, CHART_W, CHART_H);
-    const end = p.formula.at(-1) ?? p.burn.at(-1) ?? p.actual.at(-1)!;
+    const ends = [p.formula.at(-1), p.burn.at(-1), p.actual.at(-1)].filter((pt) => pt !== undefined);
+    const end = ends.reduce((a, b) => (a.date >= b.date ? a : b));
     const xTicks = dateTicks(p.actual[0].date, end.date, 4);
-    const ahead = formulaAhead(p);
-    const predicted = p.formula_on_current_date === null ? null : p.start - p.formula_on_current_date;
-    const actual = p.start - p.current;
+    const goalDots = [
+      { pt: p.formula.at(-1), color: FORMULA },
+      { pt: p.burn.at(-1), color: AMBER },
+    ].filter((dot): dot is { pt: WeightPoint; color: string } => dot.pt !== undefined);
+    const ahead = lossAhead(p);
+    const predicted = p.predicted_loss;
+    const actual = p.actual_loss;
     const barMax = Math.max(predicted ?? 0, actual, 0.1);
     const goals = [
-      p.projected_date ? `${axisDate(p.projected_date, 0)} (your burn)` : "",
-      p.goal_date ? `${axisDate(p.goal_date, 0)} (formula)` : "",
+      p.goal_date_burn ? `${axisDate(p.goal_date_burn, 0)} (your burn)` : "",
+      p.goal_date_formula ? `${axisDate(p.goal_date_formula, 0)} (formula)` : "",
     ].filter(Boolean);
     return html`
       <section class="card">
@@ -372,9 +385,9 @@ class FitnessProgressCard extends LitElement {
             ? svg`<path d=${scale.path(p.burn)} fill="none" stroke=${AMBER} stroke-width="2"></path>`
             : nothing}
           <path d=${scale.path(p.actual)} fill="none" stroke=${BLUE} stroke-width="2.2" stroke-linejoin="round"></path>
-          ${p.goal_date && p.goal_weight !== null
-            ? svg`<circle cx=${scale.x(p.goal_date)} cy=${scale.y(p.goal_weight)} r="3.5" fill=${BLUE}></circle>`
-            : nothing}
+          ${goalDots.map(
+            ({ pt, color }) => svg`<circle cx=${scale.x(pt.date)} cy=${scale.y(pt.weight)} r="3.5" fill=${color}></circle>`,
+          )}
         </svg>
         ${goals.length ? html`<div class="sub">Goal ${goals.join(" · ")}</div>` : nothing}
         ${predicted === null

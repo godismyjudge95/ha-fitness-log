@@ -63,6 +63,16 @@ set_day:
           min: 0
           max: 100000
           mode: box
+    exercise_cal:
+      selector:
+        number:
+          min: 0
+          max: 5000
+          unit_of_measurement: kcal
+          mode: box
+    food_partial:
+      selector:
+        boolean:
     steps_merge:
       selector:
         select:

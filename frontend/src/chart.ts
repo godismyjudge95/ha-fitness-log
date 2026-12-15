@@ -174,9 +174,10 @@ export function calorieMax(days: DayBar[], budget: number): number {
   return Math.ceil(top / step) * step;
 }
 
-export function formulaAhead(projection: Projection | null): boolean | null {
-  if (!projection || projection.formula_on_current_date === null) return null;
-  return projection.current <= projection.formula_on_current_date;
+/** Ahead when the actual loss is at least the predicted loss (no tolerance), as on the Fitness Bot page. */
+export function lossAhead(projection: Projection | null): boolean | null {
+  if (!projection || projection.predicted_loss === null) return null;
+  return projection.actual_loss >= projection.predicted_loss;
 }
 
 export interface HeatWeek {

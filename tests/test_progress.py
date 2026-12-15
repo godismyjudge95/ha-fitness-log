@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
+from custom_components.fitness_log.burn import BodyProfile
 from custom_components.fitness_log.progress import (
     activity_rows,
     calorie_series,
@@ -23,6 +24,7 @@ from custom_components.fitness_log.tap import parse_hhmm
 TZ = ZoneInfo("America/New_York")
 WAKE = parse_hhmm("06:00", "06:00")
 HABITS = date(2026, 12, 15)
+PROFILE = BodyProfile(height_in=69, birth_date=date(1990, 6, 1), sex="male", activity=1.375)
 
 
 def test_streak_counts_consecutive_days_ending_yesterday_before_cutoff() -> None:
@@ -88,28 +90,49 @@ def test_last7_marks_over_under() -> None:
     assert rows[-2]["over"] is False
 
 
-def test_weight_projection_uses_start_and_goal() -> None:
+def test_weight_projection_without_profile_has_no_prediction() -> None:
     days = [
         {"date": "2026-10-17", "weight_lbs": 210.7},
         {"date": "2026-12-12", "weight_lbs": 200.8},
     ]
     result = weight_projection(
         days,
+        date(2026, 12, 14),
         start_weight=210.7,
         goal_weight=180.0,
         goal_date=date(2027, 3, 19),
+        budget=1750,
+        profile=None,
     )
     assert result is not None
     assert result["current"] == 200.8
     assert result["change"] == -9.9
     assert result["remaining"] == 20.8
-    assert result["formula"]
+    assert result["actual_loss"] == 9.9
+    assert result["predicted_loss"] is None
+    assert result["formula"] == []
     assert result["actual"][0]["weight"] == 210.7
-    assert result["burn"]
-    assert result["burn"][0]["date"] == "2026-12-12"
-    assert result["burn"][-1]["date"] == "2027-03-19"
-    # Formula on the last weigh-in date (Dec 12): 56 of 153 days from 210.7 toward 180.
-    assert result["formula_on_current_date"] == round(210.7 + (180 - 210.7) * 56 / 153, 2)
+
+
+def test_weight_projection_with_profile_projects_to_the_goal() -> None:
+    days = [{"date": "2026-10-17", "weight_lbs": 210.7, "calories": 1800}]
+    days += [{"date": f"2026-10-{d}", "calories": 1800} for d in range(18, 32)]
+    days += [{"date": "2026-11-01", "weight_lbs": 207.0}]
+    result = weight_projection(
+        days,
+        date(2026, 11, 5),
+        start_weight=None,
+        goal_weight=200.0,
+        goal_date=None,
+        budget=1750,
+        profile=PROFILE,
+    )
+    assert result is not None
+    assert result["predicted_loss"] > 0
+    assert result["formula"][0] == {"date": "2026-11-01", "weight": 207.0}
+    assert result["formula"][-1]["weight"] == 200.0
+    assert result["goal_date_formula"] == result["formula"][-1]["date"]
+    assert result["goal_date_burn"] is not None
 
 
 def test_meal_stats_counts_logged_days_and_best_streak() -> None:

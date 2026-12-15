@@ -16,6 +16,10 @@ CONF_GOAL_WEIGHT: Final = "goal_weight"
 CONF_GOAL_DATE: Final = "goal_date"
 CONF_NOTIFY: Final = "notify"
 CONF_STEPS_ENTITY: Final = "steps_entity"
+CONF_HEIGHT_IN: Final = "height_in"
+CONF_BIRTH_DATE: Final = "birth_date"
+CONF_SEX: Final = "sex"
+CONF_ACTIVITY: Final = "activity_multiplier"
 
 DEFAULT_WAKE_TARGET: Final = "06:00"
 DEFAULT_WAKE_GRACE_MIN: Final = 15
@@ -24,6 +28,8 @@ DEFAULT_CALORIE_BUDGET: Final = 1750
 DEFAULT_PROTEIN_GOAL: Final = 120
 DEFAULT_FIBER_GOAL: Final = 30
 DEFAULT_DAY_START: Final = "03:00"
+DEFAULT_ACTIVITY: Final = 1.375
+SEXES: Final = ("male", "female")
 
 # Pre-cutover sleep rows do not count toward the wake streak.
 DEFAULT_HABITS_START: Final = "2026-12-15"
@@ -76,6 +82,8 @@ DAY_FIELDS: Final = (
     "calorie_budget",
     "protein_goal",
     "fiber_goal",
+    "exercise_cal",
+    "food_partial",
     "notes",
 )
 
@@ -96,6 +104,8 @@ UNSETTABLE_FIELDS: Final = (
     "calorie_budget",
     "protein_goal",
     "fiber_goal",
+    "exercise_cal",
+    "food_partial",
     "notes",
 )
 

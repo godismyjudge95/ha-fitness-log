@@ -11,6 +11,7 @@ import {
   dateTicks,
   duration,
   heatWeeks,
+  lossAhead,
   niceTicks,
   ringPct,
   shortDate,
@@ -55,9 +56,10 @@ describe("weightPct", () => {
         remaining: 20.8,
         goal_weight: 180,
         goal_date: "2027-03-19",
-        formula_on_current_date: 200,
-        projected_on_goal_date: 180,
-        projected_date: "2027-03-19",
+        predicted_loss: 9.8,
+        actual_loss: 9.9,
+        goal_date_formula: "2027-03-19",
+        goal_date_burn: "2027-03-19",
         actual: [],
         formula: [],
         burn: [],
@@ -168,5 +170,19 @@ describe("weekly", () => {
   test("short week shows days logged", () => {
     expect(weeklyCalories({ ...row, days: 2 })).toEqual({ text: "2/7 days", tone: "" });
     expect(weeklyProtein({ ...row, days: 2, protein_g: 201 })).toEqual({ text: "201 / 840", tone: "" });
+  });
+});
+
+describe("lossAhead", () => {
+  const base = {
+    current: 200.8, current_date: "2026-12-10", start: 210.7, change: -9.9, remaining: 20.8,
+    goal_weight: 180, goal_date: null, actual_loss: 9.9, goal_date_formula: null, goal_date_burn: null,
+    actual: [], formula: [], burn: [],
+  };
+  test("ahead when actual loss is at least the predicted loss", () => {
+    expect(lossAhead({ ...base, predicted_loss: 9.8 })).toBe(true);
+    expect(lossAhead({ ...base, predicted_loss: 9.9 })).toBe(true);
+    expect(lossAhead({ ...base, predicted_loss: 10.8 })).toBe(false);
+    expect(lossAhead({ ...base, predicted_loss: null })).toBeNull();
   });
 });

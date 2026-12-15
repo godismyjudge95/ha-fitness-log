@@ -15,18 +15,23 @@ from homeassistant.helpers import selector
 import voluptuous as vol
 
 from .const import (
+    CONF_ACTIVITY,
+    CONF_BIRTH_DATE,
     CONF_CALORIE_BUDGET,
     CONF_DAY_START,
     CONF_FIBER_GOAL,
     CONF_GOAL_DATE,
     CONF_GOAL_WEIGHT,
+    CONF_HEIGHT_IN,
     CONF_NOTIFY,
     CONF_PROTEIN_GOAL,
     CONF_QUIET_GOAL_MIN,
+    CONF_SEX,
     CONF_START_WEIGHT,
     CONF_STEPS_ENTITY,
     CONF_WAKE_GRACE_MIN,
     CONF_WAKE_TARGET,
+    DEFAULT_ACTIVITY,
     DEFAULT_CALORIE_BUDGET,
     DEFAULT_DAY_START,
     DEFAULT_FIBER_GOAL,
@@ -35,6 +40,7 @@ from .const import (
     DEFAULT_WAKE_GRACE_MIN,
     DEFAULT_WAKE_TARGET,
     DOMAIN,
+    SEXES,
 )
 
 DEFAULT_OPTIONS = {
@@ -98,6 +104,20 @@ def _options_schema(defaults: dict[str, Any]) -> vol.Schema:
                 _box(80, 500, 0.1, "lb"), vol.Coerce(float)
             ),
             vol.Optional(CONF_GOAL_DATE, default=goal_date): selector.DateSelector(),
+            vol.Optional(
+                CONF_HEIGHT_IN, default=defaults.get(CONF_HEIGHT_IN, vol.UNDEFINED)
+            ): vol.All(_box(36, 96, 0.5, "in"), vol.Coerce(float)),
+            vol.Optional(
+                CONF_BIRTH_DATE, default=defaults.get(CONF_BIRTH_DATE, vol.UNDEFINED)
+            ): selector.DateSelector(),
+            vol.Optional(
+                CONF_SEX, default=defaults.get(CONF_SEX, vol.UNDEFINED)
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=list(SEXES), translation_key=CONF_SEX)
+            ),
+            vol.Required(
+                CONF_ACTIVITY, default=defaults.get(CONF_ACTIVITY, DEFAULT_ACTIVITY)
+            ): vol.All(_box(1.0, 2.5, 0.025, ""), vol.Coerce(float)),
             vol.Optional(CONF_NOTIFY, default=notify): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="notify")
             ),

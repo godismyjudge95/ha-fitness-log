@@ -35,9 +35,10 @@ export interface Projection {
   goal_date: string | null;
   change: number;
   remaining: number | null;
-  formula_on_current_date: number | null;
-  projected_on_goal_date: number | null;
-  projected_date: string | null;
+  predicted_loss: number | null;
+  actual_loss: number;
+  goal_date_formula: string | null;
+  goal_date_burn: string | null;
   actual: WeightPoint[];
   formula: WeightPoint[];
   burn: WeightPoint[];

@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 import voluptuous as vol
@@ -152,4 +153,22 @@ async def test_set_ideas_rejects_an_unknown_tag(
             "set_ideas",
             {"meals": [{"name": "Lunch", "items": [{"text": "Soup", "tag": "failed"}]}]},
             blocking=True,
+        )
+
+
+async def test_set_day_stores_exercise_credit_and_partial_flag(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    await hass.services.async_call(
+        DOMAIN,
+        "set_day",
+        {"date": "2026-12-10", "exercise_cal": 225, "food_partial": True},
+        blocking=True,
+    )
+    record = setup_entry.runtime_data.store.get(date(2026, 12, 10))
+    assert record["exercise_cal"] == 225
+    assert record["food_partial"] is True
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "set_day", {"date": "2026-12-10", "exercise_cal": -5}, blocking=True
         )

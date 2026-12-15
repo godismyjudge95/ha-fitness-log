@@ -21,6 +21,7 @@ RANGES: dict[str, tuple[float, float]] = {
     "fiber_g": (0, 200),
     "weight_lbs": (80, 500),
     "steps": (0, 100_000),
+    "exercise_cal": (0, 5_000),
     "quiet_min": (0, 240),
     "calorie_budget": (0, 10_000),
     "protein_goal": (0, 500),
@@ -28,7 +29,8 @@ RANGES: dict[str, tuple[float, float]] = {
 }
 
 DATETIME_FIELDS = ("bedtime", "wake", "water_at", "quiet_at")
-INT_FIELDS = ("time_in_bed_min", "quiet_min", "steps", "calories")
+INT_FIELDS = ("time_in_bed_min", "quiet_min", "steps", "calories", "exercise_cal")
+BOOL_FIELDS = ("water", "food_partial")
 FLOAT_FIELDS = (
     "weight_lbs",
     "protein_g",
@@ -75,12 +77,12 @@ def coerce_field(name: str, value: Any) -> Any:
                 raise DayValidationError(f"{name} must be an ISO datetime")
             return isoformat(parsed)
         raise DayValidationError(f"{name} must be an ISO datetime")
-    if name == "water":
+    if name in BOOL_FIELDS:
         if isinstance(value, bool):
             return value
         if value in (0, 1, "0", "1", "true", "false", "True", "False"):
             return value in (1, True, "1", "true", "True")
-        raise DayValidationError("water must be true or false")
+        raise DayValidationError(f"{name} must be true or false")
     if name == "notes" or name == "steps_source":
         return str(value)
     if name in INT_FIELDS:

@@ -25,6 +25,10 @@
           "start_weight": "Start weight",
           "goal_weight": "Private weight target",
           "goal_date": "Private target date",
+          "height_in": "Height",
+          "birth_date": "Birth date",
+          "sex": "Sex",
+          "activity_multiplier": "Activity factor",
           "notify": "Notify service",
           "steps_entity": "Steps sensor"
         },
@@ -34,11 +38,17 @@
           "start_weight": "Optional. Used only on the private progress card.",
           "goal_weight": "Optional. Stored in options, not on a visible entity. Used only on the private progress card.",
           "goal_date": "Optional. Stored in options, not on a visible entity.",
+          "height_in": "Optional. With birth date and sex, turns on predicted loss (Mifflin-St Jeor) on the private progress card.",
+          "birth_date": "Optional. Used only for the age in the burn formula.",
+          "activity_multiplier": "BMR times this is the daily formula burn. 1.375 is lightly active.",
           "notify": "Optional. Companion widgets can still call a notify action from a script.",
           "steps_entity": "Optional. Fitness Bot can also write steps with set_day."
         }
       }
     }
+  },
+  "selector": {
+    "sex": { "options": { "male": "Male", "female": "Female" } }
   },
   "services": {
     "tap": {
@@ -69,6 +79,8 @@
         "fiber_g": { "name": "Fiber", "description": "Grams." },
         "weight_lbs": { "name": "Weight", "description": "Pounds." },
         "steps": { "name": "Steps", "description": "Daily steps." },
+        "exercise_cal": { "name": "Exercise credit", "description": "Calories credited for exercise (already scaled, for example 75% of the workout burn). Added to the predicted loss." },
+        "food_partial": { "name": "Food log partial", "description": "True when this day's food log is not complete. The day is left out of the predicted loss." },
         "steps_merge": { "name": "Steps merge", "description": "max keeps the higher value. force overwrites." },
         "unset": { "name": "Unset", "description": "Field names to clear." }
       }
