@@ -104,6 +104,10 @@ export interface SleepRow {
 export interface ActivityRow {
   date: string;
   steps: number;
+  distance_mi?: number | null;
+  active_min?: number | null;
+  avg_hr?: number | null;
+  activity_type?: string | null;
 }
 
 export interface WorkoutRow {

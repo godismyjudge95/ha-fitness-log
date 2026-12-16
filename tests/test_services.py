@@ -156,6 +156,35 @@ async def test_set_ideas_rejects_an_unknown_tag(
         )
 
 
+async def test_set_day_stores_activity_detail(
+    hass: HomeAssistant, setup_entry: MockConfigEntry
+) -> None:
+    await hass.services.async_call(
+        DOMAIN,
+        "set_day",
+        {
+            "date": "2026-12-13",
+            "steps": 8000,
+            "distance_mi": 3.2,
+            "active_min": 48,
+            "avg_hr": 118,
+            "activity_type": "walk",
+        },
+        blocking=True,
+    )
+    response = await hass.services.async_call(
+        DOMAIN,
+        "get_days",
+        {"start_date": "2026-12-13", "end_date": "2026-12-13"},
+        blocking=True,
+        return_response=True,
+    )
+    assert response["days"][0]["distance_mi"] == 3.2
+    assert response["days"][0]["active_min"] == 48
+    assert response["days"][0]["avg_hr"] == 118
+    assert response["days"][0]["activity_type"] == "walk"
+
+
 async def test_set_day_stores_exercise_credit_and_partial_flag(
     hass: HomeAssistant, setup_entry: MockConfigEntry
 ) -> None:

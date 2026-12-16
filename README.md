@@ -21,7 +21,7 @@ Home Assistant helpers cannot back-date a day. This store can. Corrections use `
 | Service | Use |
 | --- | --- |
 | `fitness_log.tap` | Phone buttons: `sleep`, `water`, `quiet` |
-| `fitness_log.set_day` | Partial upsert. `steps_merge: max` keeps the higher step count |
+| `fitness_log.set_day` | Partial upsert. `steps_merge: max` keeps the higher step count. Also distance, active minutes, heart rate, and activity type |
 | `fitness_log.import_days` | Migration |
 | `fitness_log.get_days` | Fitness Bot read path (max 400 days) |
 | `fitness_log.set_ideas` | Weekly food ideas from Fitness Bot: `meals` (cards with tagged items), `markdown`, or both |

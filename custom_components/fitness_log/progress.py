@@ -280,7 +280,16 @@ def activity_rows(
             continue
         if record.get("steps") is None:
             continue
-        rows.append({"date": record["date"], "steps": record["steps"]})
+        rows.append(
+            {
+                "date": record["date"],
+                "steps": record["steps"],
+                "distance_mi": record.get("distance_mi"),
+                "active_min": record.get("active_min"),
+                "avg_hr": record.get("avg_hr"),
+                "activity_type": record.get("activity_type"),
+            }
+        )
     return rows
 
 

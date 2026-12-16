@@ -21,6 +21,9 @@ RANGES: dict[str, tuple[float, float]] = {
     "fiber_g": (0, 200),
     "weight_lbs": (80, 500),
     "steps": (0, 100_000),
+    "distance_mi": (0, 100),
+    "active_min": (0, 1_440),
+    "avg_hr": (30, 220),
     "exercise_cal": (0, 5_000),
     "quiet_min": (0, 240),
     "calorie_budget": (0, 10_000),
@@ -29,10 +32,19 @@ RANGES: dict[str, tuple[float, float]] = {
 }
 
 DATETIME_FIELDS = ("bedtime", "wake", "water_at", "quiet_at")
-INT_FIELDS = ("time_in_bed_min", "quiet_min", "steps", "calories", "exercise_cal")
+INT_FIELDS = (
+    "time_in_bed_min",
+    "quiet_min",
+    "steps",
+    "calories",
+    "exercise_cal",
+    "active_min",
+    "avg_hr",
+)
 BOOL_FIELDS = ("water", "food_partial")
 FLOAT_FIELDS = (
     "weight_lbs",
+    "distance_mi",
     "protein_g",
     "fiber_g",
     "calorie_budget",
@@ -83,7 +95,7 @@ def coerce_field(name: str, value: Any) -> Any:
         if value in (0, 1, "0", "1", "true", "false", "True", "False"):
             return value in (1, True, "1", "true", "True")
         raise DayValidationError(f"{name} must be true or false")
-    if name == "notes" or name == "steps_source":
+    if name in ("notes", "steps_source", "activity_type"):
         return str(value)
     if name in INT_FIELDS:
         try:

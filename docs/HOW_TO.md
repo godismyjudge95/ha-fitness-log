@@ -77,10 +77,10 @@ curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/get_food_day?return_r
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
   -d '{"date":"2026-12-16"}'
 
-# weight, steps, exercise credit, and food_partial still use set_day
+# weight, steps, activity detail, exercise credit, and food_partial still use set_day
 curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_day" \
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
-  -d '{"date":"2026-12-16","weight_lbs":200.8,"exercise_cal":75}'
+  -d '{"date":"2026-12-16","weight_lbs":200.8,"steps":8000,"distance_mi":3.2,"active_min":48,"avg_hr":118,"activity_type":"walk","exercise_cal":75}'
 
 # weekly food ideas (the Food Ideas tab). tag is favorite, had_once, or new.
 # markdown is optional free text under the meal cards.

@@ -57,6 +57,24 @@ def test_recomputes_time_in_bed_on_upsert() -> None:
     assert out["time_in_bed_min"] == 412
 
 
+def test_activity_fields() -> None:
+    out = merge_day(
+        {"date": "2026-12-13"},
+        {
+            "date": "2026-12-13",
+            "steps": 8000,
+            "distance_mi": 3.2,
+            "active_min": 48,
+            "avg_hr": 118,
+            "activity_type": "walk",
+        },
+    )
+    assert out["distance_mi"] == 3.2
+    assert out["active_min"] == 48
+    assert out["avg_hr"] == 118
+    assert out["activity_type"] == "walk"
+
+
 def test_rejects_out_of_range_calories() -> None:
     with pytest.raises(DayValidationError, match="calories"):
         merge_day({"date": "2026-12-14"}, {"date": "2026-12-14", "calories": 20000})
