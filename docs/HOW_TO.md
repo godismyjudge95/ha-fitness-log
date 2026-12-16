@@ -111,7 +111,7 @@ curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_coaching?return_r
 
 `set_day` also takes `exercise_cal` (the exercise credit in kcal, already scaled, for example 75% of the workout burn) and `food_partial` (true when the food log for that day is not complete). The predicted loss on the card uses both, the same way as the Fitness Bot progress page.
 
-`steps_merge` defaults to `max`. Weight from Omada uses `set_day` with `weight_lbs`.
+`steps_merge` defaults to `max`. Weight uses `set_day` with `weight_lbs` (the Home Assistant app or Fitness Bot).
 
 Fitness Bot must not edit Lovelace. Change what the dashboard shows with `set_day` / `set_ideas`, not with dashboard YAML.
 
