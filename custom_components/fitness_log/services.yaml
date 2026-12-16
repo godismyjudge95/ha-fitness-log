@@ -309,3 +309,48 @@ approve_food:
     notes:
       selector:
         text:
+
+get_coaching:
+
+set_coaching:
+  fields:
+    padding_round_up:
+      selector:
+        boolean:
+    padding_percent:
+      selector:
+        number:
+          min: 0
+          max: 50
+          mode: box
+    padding_min_cal:
+      selector:
+        number:
+          min: 0
+          max: 500
+          mode: box
+    daily_defaults:
+      selector:
+        object:
+    exercise_credit:
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.05
+          mode: box
+    food_tags:
+      selector:
+        object:
+    notes:
+      selector:
+        text:
+          multiline: true
+    private_goals_visible_to:
+      example: daniel
+      selector:
+        text:
+    workout_plan:
+      selector:
+        text:
+          multiline: true

@@ -58,6 +58,8 @@ SERVICE_IMPORT_CATALOG: Final = "import_catalog"
 SERVICE_IMPORT_ITEMS: Final = "import_items"
 SERVICE_REVIEW_FOODS: Final = "review_foods"
 SERVICE_APPROVE_FOOD: Final = "approve_food"
+SERVICE_GET_COACHING: Final = "get_coaching"
+SERVICE_SET_COACHING: Final = "set_coaching"
 
 EVENT_ITEM_LOGGED: Final = "fitness_log_item_logged"
 

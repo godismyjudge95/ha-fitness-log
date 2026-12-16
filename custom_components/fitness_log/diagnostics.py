@@ -25,4 +25,5 @@ async def async_get_config_entry_diagnostics(
         "workouts": len(data.store.workouts()),
         "foods": len(data.catalog.foods()),
         "food_items": len(data.catalog.all_items()),
+        "coaching": data.coaching.get().get("updated") is not None,
     }

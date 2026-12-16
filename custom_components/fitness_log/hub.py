@@ -14,6 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
 from .burn import BodyProfile
+from .coaching_store import CoachingStore
 from .const import (
     CONF_ACTIVITY,
     CONF_BIRTH_DATE,
@@ -125,6 +126,7 @@ class FitnessLog:
         self.entry = entry
         self.store = FitnessStore(hass)
         self.catalog = FoodCatalog(hass)
+        self.coaching = CoachingStore(hass)
         self._listeners: list[Callable[[], None]] = []
 
     @property
@@ -134,6 +136,7 @@ class FitnessLog:
     async def async_load(self) -> None:
         await self.store.async_load()
         await self.catalog.async_load()
+        await self.coaching.async_load()
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:

@@ -34,6 +34,8 @@ Home Assistant helpers cannot back-date a day. This store can. Corrections use `
 | `fitness_log.import_items` | Bulk-load item rows from the old food log |
 | `fitness_log.review_foods` | Foods that need review |
 | `fitness_log.approve_food` | Mark a food approved |
+| `fitness_log.get_coaching` | Coaching rules, workout plan, and targets for agents |
+| `fitness_log.set_coaching` | Partial upsert of that memory |
 
 Each tap also fires a `fitness_log_tap` event. Each food item also fires a `fitness_log_item_logged` event.
 
@@ -42,6 +44,8 @@ When a date has food items, those items set calories, protein, and fiber. Do not
 ## Privacy
 
 Goal weight and goal date belong in the integration **options**, not in a visible entity and not in this repository. Put them on the live box after install. Show them only on a dashboard that is limited to one user. Do not put them on shared dashboards, entity names, or phone toasts.
+
+`get_coaching` also returns those targets plus coaching notes and the workout plan. Agents must honor `private_goals_visible_to` (default `daniel`). Do not put tokens in the coaching store.
 
 ## Card
 

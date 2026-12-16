@@ -195,6 +195,25 @@
         "fiber_g": { "name": "Fiber", "description": "Grams." },
         "notes": { "name": "Notes", "description": "Free text." }
       }
+    },
+    "get_coaching": {
+      "name": "Get coaching",
+      "description": "Read coaching rules, workout plan, calorie targets, and body profile. Honor private_goals_visible_to: show private goals only to that person."
+    },
+    "set_coaching": {
+      "name": "Set coaching",
+      "description": "Partial upsert of coaching memory. Other agents read this with get_coaching. Do not put tokens here.",
+      "fields": {
+        "padding_round_up": { "name": "Round up", "description": "Round estimates up before padding." },
+        "padding_percent": { "name": "Pad percent", "description": "Percent added after rounding. Default 10." },
+        "padding_min_cal": { "name": "Minimum pad", "description": "Minimum extra calories. Default 25." },
+        "daily_defaults": { "name": "Daily defaults", "description": "Food names assumed each day, for example V8 and coffee." },
+        "exercise_credit": { "name": "Exercise credit", "description": "Fraction of workout burn counted, for example 0.75." },
+        "food_tags": { "name": "Food tags", "description": "Allowed idea tags." },
+        "notes": { "name": "Notes", "description": "Coaching instructions. Private goals: show only to the person in private_goals_visible_to." },
+        "private_goals_visible_to": { "name": "Private goals audience", "description": "Who may see goal weight and the Valentine note. Default daniel." },
+        "workout_plan": { "name": "Workout plan", "description": "Markdown plan: exercises, reps, and progression. This is the program, not the done-workout list." }
+      }
     }
   }
 }

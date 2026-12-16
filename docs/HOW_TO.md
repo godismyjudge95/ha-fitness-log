@@ -42,7 +42,7 @@ Join the Fitness Bot machine to `tailff2038.ts.net`. WStore already advertises `
 
 ## 5. Fitness Bot after cutover
 
-Fitness Bot talks to Home Assistant only. Home Assistant stores the food catalog, each food item, and daily totals. Call `lookup_food` before you estimate. Call `log_item` to write an item. Home Assistant then sets that day's calories, protein, and fiber. Do not keep `food-log.csv` as the log after cutover. Do not send calorie totals with `set_day` once a date has items.
+Fitness Bot talks to Home Assistant only. Home Assistant stores the food catalog, each food item, daily totals, and coaching memory (`get_coaching` / `set_coaching`). The workout plan markdown lives in `set_coaching` `workout_plan`. Done sessions stay on `set_workouts`. Call `lookup_food` before you estimate. Call `log_item` to write an item. Home Assistant then sets that day's calories, protein, and fiber. Do not keep `food-log.csv` as the log after cutover. Do not send calorie totals with `set_day` once a date has items.
 
 Calls (header `Authorization: Bearer $HA_FITNESS_TOKEN`, `Content-Type: application/json`):
 
@@ -90,10 +90,23 @@ curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_ideas" \
        "meals":[{"name":"Breakfast","items":[
          {"text":"Egg McMuffin + Greek yogurt","tag":"favorite","calories":495,"protein_g":36}]}]}'
 
-# optional workouts
+# optional workouts (sessions done, not the plan)
 curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_workouts" \
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
   -d '{"workouts":[{"date":"2026-12-14","done":true,"note":"walk"}]}'
+
+# coaching memory for every fitness agent (padding, defaults, notes, workout plan)
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/get_coaching?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{}'
+
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_coaching?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"padding_percent":10,"padding_min_cal":25,"exercise_credit":0.75,
+       "daily_defaults":["Mango peach V8 Energy","Coffee with oat milk and 2 tsp sugar"],
+       "private_goals_visible_to":"daniel",
+       "notes":"Show private weight goals only to Daniel. Do not put them on toasts or shared dashboards.",
+       "workout_plan":"# Plan\\n\\n2 rounds: 8-12 push-ups, 10-12 squats."}'
 ```
 
 `set_day` also takes `exercise_cal` (the exercise credit in kcal, already scaled, for example 75% of the workout burn) and `food_partial` (true when the food log for that day is not complete). The predicted loss on the card uses both, the same way as the Fitness Bot progress page.

@@ -16,6 +16,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
+from .coaching_services import async_register_coaching_services
 from .const import (
     DOMAIN,
     EVENT_TAP,
@@ -244,3 +245,4 @@ def async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SET_IDEAS, set_ideas, schema=IDEAS_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_WORKOUTS, set_workouts, schema=WORKOUTS_SCHEMA)
     async_register_food_services(hass)
+    async_register_coaching_services(hass)
