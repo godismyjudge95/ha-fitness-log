@@ -31,6 +31,7 @@ from .const import (
     STEPS_MERGE_MAX,
     TAP_EVENTS,
 )
+from .food_services import async_register_food_services
 from .hub import FitnessLog, FitnessLogConfigEntry
 from .statistics import import_days
 from .tap import apply_tap, derived_fields, parse_date, parse_iso_datetime
@@ -173,6 +174,10 @@ def async_register_services(hass: HomeAssistant) -> None:
             steps_merge = STEPS_MERGE_FORCE
         try:
             day = require_date(payload.get("date"))
+            if data.catalog.items_for_date(day.isoformat()) and any(
+                key in payload for key in ("calories", "protein_g", "fiber_g")
+            ):
+                raise ServiceValidationError("this date has food items; use log_item")
             merged = merge_day(
                 data.store.get(day), payload, unset=list(unset), steps_merge=str(steps_merge)
             )
@@ -238,3 +243,4 @@ def async_register_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(DOMAIN, SERVICE_SET_IDEAS, set_ideas, schema=IDEAS_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_WORKOUTS, set_workouts, schema=WORKOUTS_SCHEMA)
+    async_register_food_services(hass)

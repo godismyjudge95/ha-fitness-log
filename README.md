@@ -6,7 +6,7 @@ Install through Marketplace (HACS) as a custom repository, then add **Fitness Lo
 
 ## What it stores
 
-One record per local calendar date in `.storage/fitness_log`. The fitness day starts at 03:00. Sleep uses a toggle:
+One record per local calendar date in `.storage/fitness_log`. The food catalog is `.storage/fitness_log_foods`. Item rows are `.storage/fitness_log_items`. The fitness day starts at 03:00. Sleep uses a toggle:
 
 - 03:00–13:59 → wake (first tap wins)
 - 14:00–23:59 → bedtime for the next date (latest tap wins)
@@ -26,8 +26,18 @@ Home Assistant helpers cannot back-date a day. This store can. Corrections use `
 | `fitness_log.get_days` | Fitness Bot read path (max 400 days) |
 | `fitness_log.set_ideas` | Weekly food ideas from Fitness Bot: `meals` (cards with tagged items), `markdown`, or both |
 | `fitness_log.set_workouts` | Optional workout list |
+| `fitness_log.lookup_food` | Search the food catalog |
+| `fitness_log.log_item` | Log one food item and recompute that day's totals |
+| `fitness_log.get_food_day` | Items and totals for one date |
+| `fitness_log.delete_item` | Remove one item |
+| `fitness_log.import_catalog` | Load approved foods |
+| `fitness_log.import_items` | Bulk-load item rows from the old food log |
+| `fitness_log.review_foods` | Foods that need review |
+| `fitness_log.approve_food` | Mark a food approved |
 
-Each tap also fires a `fitness_log_tap` event.
+Each tap also fires a `fitness_log_tap` event. Each food item also fires a `fitness_log_item_logged` event.
+
+When a date has food items, those items set calories, protein, and fiber. Do not send those fields with `set_day` for that date.
 
 ## Privacy
 

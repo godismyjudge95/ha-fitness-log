@@ -43,6 +43,7 @@ from .const import (
     DOMAIN,
     SIGNAL_UPDATED,
 )
+from .food_store import FoodCatalog
 from .progress import habits_start
 from .store import FitnessStore
 from .tap import parse_date, parse_hhmm
@@ -123,6 +124,7 @@ class FitnessLog:
         self.hass = hass
         self.entry = entry
         self.store = FitnessStore(hass)
+        self.catalog = FoodCatalog(hass)
         self._listeners: list[Callable[[], None]] = []
 
     @property
@@ -131,6 +133,7 @@ class FitnessLog:
 
     async def async_load(self) -> None:
         await self.store.async_load()
+        await self.catalog.async_load()
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> CALLBACK_TYPE:

@@ -42,7 +42,7 @@ Join the Fitness Bot machine to `tailff2038.ts.net`. WStore already advertises `
 
 ## 5. Fitness Bot after cutover
 
-Fitness Bot keeps item-level food logs. Home Assistant stores daily totals.
+Fitness Bot talks to Home Assistant only. Home Assistant stores the food catalog, each food item, and daily totals. Call `lookup_food` before you estimate. Call `log_item` to write an item. Home Assistant then sets that day's calories, protein, and fiber. Do not keep `food-log.csv` as the log after cutover. Do not send calorie totals with `set_day` once a date has items.
 
 Calls (header `Authorization: Bearer $HA_FITNESS_TOKEN`, `Content-Type: application/json`):
 
@@ -52,10 +52,35 @@ curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/get_days?return_respo
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
   -d '{"start_date":"2026-12-08","end_date":"2026-12-15"}'
 
-# daily food totals
+# lookup a food you have eaten before
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/lookup_food?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"query":"yogurt"}'
+
+# log a catalog hit (0.75 cup of a 1 cup portion). Always use return_response.
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/log_item?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"date":"2026-12-16","food":"white rice","unit":"cup","quantity":0.75,"client_id":"2026-12-16-rice-1","logged_by":"fitness-bot"}'
+
+# log a new food (creates a needs_review catalog entry)
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/log_item?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"date":"2026-12-16","item":"Cottage cheese","unit":"cup","quantity":1,"calories":220,"protein_g":26,"fiber_g":0,"client_id":"2026-12-16-cottage-1"}'
+
+# one-time load of the old CSV rows (keep each row's calories; do not merge names)
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/import_items?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"items":[{"date":"2026-12-14","time":"12:30","item":"3 eggs","servings":"3","calories":275,"protein_g":18,"fiber_g":0,"client_id":"csv:1"}]}'
+
+# that day's items and totals
+curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/get_food_day?return_response" \
+  -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"date":"2026-12-16"}'
+
+# weight, steps, exercise credit, and food_partial still use set_day
 curl -sS -X POST "$HA_FITNESS_URL/api/services/fitness_log/set_day" \
   -H "Authorization: Bearer $HA_FITNESS_TOKEN" -H "Content-Type: application/json" \
-  -d '{"date":"2026-12-14","calories":2190,"protein_g":84,"fiber_g":2}'
+  -d '{"date":"2026-12-16","weight_lbs":200.8,"exercise_cal":75}'
 
 # weekly food ideas (the Food Ideas tab). tag is favorite, had_once, or new.
 # markdown is optional free text under the meal cards.

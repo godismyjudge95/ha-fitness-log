@@ -23,4 +23,6 @@ async def async_get_config_entry_diagnostics(
         "days": len(data.store.all_days()),
         "ideas": data.store.ideas() is not None,
         "workouts": len(data.store.workouts()),
+        "foods": len(data.catalog.foods()),
+        "food_items": len(data.catalog.all_items()),
     }

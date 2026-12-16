@@ -1,4 +1,4 @@
-"""Fitness Log: date-keyed daily totals, phone taps, and a progress card."""
+"""Fitness Log: date-keyed daily totals, food items, phone taps, and a progress card."""
 
 from __future__ import annotations
 

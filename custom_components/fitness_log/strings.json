@@ -117,6 +117,84 @@
       "fields": {
         "workouts": { "name": "Workouts", "description": "List of workouts. Each has date, done, and note." }
       }
+    },
+    "lookup_food": {
+      "name": "Lookup food",
+      "description": "Search the food catalog by name or alias. Returns ranked matches. Does not guess nutrition.",
+      "fields": {
+        "query": { "name": "Query", "description": "Food name, for example yogurt or white rice." },
+        "limit": { "name": "Limit", "description": "Maximum matches. Default 5." }
+      }
+    },
+    "log_item": {
+      "name": "Log food item",
+      "description": "Add one food item and recompute that day's calorie, protein, and fiber totals. Lookup a catalog food, or pass macros to add a new needs-review food.",
+      "fields": {
+        "date": { "name": "Date", "description": "YYYY-MM-DD. Defaults to the current fitness date." },
+        "time": { "name": "Time", "description": "HH:MM." },
+        "food_id": { "name": "Food id", "description": "Catalog id from lookup_food." },
+        "food": { "name": "Food", "description": "Search text. Logs only when the match is unique." },
+        "item": { "name": "Item", "description": "Name for a new food. Requires calories, protein_g, and fiber_g." },
+        "portion_id": { "name": "Portion id", "description": "Catalog portion. Do not convert units." },
+        "unit": { "name": "Unit", "description": "Must match a portion unit, for example cup or bowl." },
+        "quantity": { "name": "Quantity", "description": "Amount in the portion unit. 0.75 of a 1 cup portion is 3/4 cup." },
+        "calories": { "name": "Calories", "description": "Required for a new food. Ignored when food_id is set." },
+        "protein_g": { "name": "Protein", "description": "Grams. Required for a new food." },
+        "carbs_g": { "name": "Carbs", "description": "Grams. Leave empty when unknown." },
+        "fat_g": { "name": "Fat", "description": "Grams. Leave empty when unknown." },
+        "fiber_g": { "name": "Fiber", "description": "Grams. Required for a new food." },
+        "notes": { "name": "Notes", "description": "Free text." },
+        "client_id": { "name": "Client id", "description": "Idempotency key. A retry with the same id does not add a second row." },
+        "logged_by": { "name": "Logged by", "description": "For example fitness-bot." },
+        "servings": { "name": "Servings text", "description": "Original portion text." },
+        "food_partial": { "name": "Food log partial", "description": "True when the rest of the day is not yet reported." }
+      }
+    },
+    "delete_item": {
+      "name": "Delete food item",
+      "description": "Remove one item and recompute that day's totals.",
+      "fields": {
+        "item_id": { "name": "Item id", "description": "Id from log_item or get_food_day." }
+      }
+    },
+    "get_food_day": {
+      "name": "Get food day",
+      "description": "Items and totals for one date.",
+      "fields": {
+        "date": { "name": "Date", "description": "YYYY-MM-DD. Defaults to the current fitness date." }
+      }
+    },
+    "import_catalog": {
+      "name": "Import food catalog",
+      "description": "Load approved foods. Skips a name that already exists. Does not group or invent nutrition.",
+      "fields": {
+        "foods": { "name": "Foods", "description": "List of foods with name, aliases, and portions." }
+      }
+    },
+    "import_items": {
+      "name": "Import food items",
+      "description": "Bulk-load item rows from the old food log. Keeps each row's calories. Creates a needs-review food per new name. Does not merge names.",
+      "fields": {
+        "items": { "name": "Items", "description": "List of rows: date, item, calories, protein_g, fiber_g, and optional time, servings, carbs_g, fat_g, notes, client_id." }
+      }
+    },
+    "review_foods": {
+      "name": "Review foods",
+      "description": "List catalog foods that need review."
+    },
+    "approve_food": {
+      "name": "Approve food",
+      "description": "Mark a food approved. Optional macros replace the chosen portion.",
+      "fields": {
+        "food_id": { "name": "Food id", "description": "Catalog id." },
+        "portion_id": { "name": "Portion id", "description": "Portion to update. Defaults to the usual portion." },
+        "calories": { "name": "Calories", "description": "Padded calories for that portion." },
+        "protein_g": { "name": "Protein", "description": "Grams." },
+        "carbs_g": { "name": "Carbs", "description": "Grams." },
+        "fat_g": { "name": "Fat", "description": "Grams." },
+        "fiber_g": { "name": "Fiber", "description": "Grams." },
+        "notes": { "name": "Notes", "description": "Free text." }
+      }
     }
   }
 }

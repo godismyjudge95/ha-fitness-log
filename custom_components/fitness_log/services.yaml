@@ -131,3 +131,181 @@ set_workouts:
       required: true
       selector:
         object:
+
+lookup_food:
+  fields:
+    query:
+      required: true
+      example: yogurt
+      selector:
+        text:
+    limit:
+      example: 5
+      selector:
+        number:
+          min: 1
+          max: 20
+          mode: box
+
+log_item:
+  fields:
+    date:
+      example: "2026-12-16"
+      selector:
+        date:
+    time:
+      example: "12:30"
+      selector:
+        text:
+    food_id:
+      selector:
+        number:
+          min: 1
+          mode: box
+    food:
+      example: greek yogurt
+      selector:
+        text:
+    item:
+      example: Cottage cheese
+      selector:
+        text:
+    portion_id:
+      selector:
+        number:
+          min: 1
+          mode: box
+    unit:
+      example: cup
+      selector:
+        text:
+    quantity:
+      example: 1
+      selector:
+        number:
+          min: 0.01
+          step: 0.01
+          mode: box
+    calories:
+      selector:
+        number:
+          min: 0
+          mode: box
+    protein_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    carbs_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    fat_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    fiber_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    notes:
+      selector:
+        text:
+    client_id:
+      selector:
+        text:
+    logged_by:
+      example: fitness-bot
+      selector:
+        text:
+    servings:
+      selector:
+        text:
+    food_partial:
+      selector:
+        boolean:
+
+delete_item:
+  fields:
+    item_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+
+get_food_day:
+  fields:
+    date:
+      example: "2026-12-16"
+      selector:
+        date:
+
+import_catalog:
+  fields:
+    foods:
+      required: true
+      selector:
+        object:
+
+import_items:
+  fields:
+    items:
+      required: true
+      selector:
+        object:
+
+review_foods:
+
+approve_food:
+  fields:
+    food_id:
+      required: true
+      selector:
+        number:
+          min: 1
+          mode: box
+    portion_id:
+      selector:
+        number:
+          min: 1
+          mode: box
+    calories:
+      selector:
+        number:
+          min: 0
+          mode: box
+    protein_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    carbs_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    fat_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    fiber_g:
+      selector:
+        number:
+          min: 0
+          step: 0.1
+          mode: box
+    notes:
+      selector:
+        text:
