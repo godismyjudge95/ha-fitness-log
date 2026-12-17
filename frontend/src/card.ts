@@ -246,9 +246,10 @@ class FitnessProgressCard extends LitElement {
     const parts = [`From ${p.start.toFixed(1)}`];
     if (p.goal_weight !== null) parts.push(`goal ${p.goal_weight}`);
     if (p.remaining !== null) parts.push(`${p.remaining.toFixed(1)} to go`);
+    const pct = weightPct(p);
     return html`
       <section class="card hero">
-        ${this._ring(weightPct(p), BLUE, "", true)}
+        ${this._ring(pct, BLUE, "", true)}
         <div>
           <div class="kicker">Current weight · ${shortDate(p.current_date)}</div>
           <div class="weight-row">
@@ -256,9 +257,27 @@ class FitnessProgressCard extends LitElement {
             <span class="pill ${p.change <= 0 ? "good" : ""}"><i></i>${signed(p.change)} lbs</span>
           </div>
           <div class="sub">${parts.join(" · ")}</div>
+          ${p.goal_weight !== null ? this._goalBar(pct) : nothing}
         </div>
       </section>
     `;
+  }
+
+  private _goalBar(pct: number): TemplateResult {
+    const percent = Math.round(Math.max(0, Math.min(1, pct)) * 100);
+    return html`<div class="goal">
+      <div
+        class="goal-track"
+        role="progressbar"
+        aria-label="Progress to goal weight"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow=${percent}
+      >
+        <div class="goal-fill" style="width:${percent}%"></div>
+      </div>
+      <span class="goal-pct">${percent}%</span>
+    </div>`;
   }
 
   private _metric(
@@ -841,6 +860,33 @@ class FitnessProgressCard extends LitElement {
       }
       .hero {
         padding: 20px 24px;
+      }
+      .hero > div:last-child {
+        flex: 1;
+        min-width: 0;
+      }
+      .goal {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 12px;
+        margin-top: 10px;
+      }
+      .goal-track {
+        height: 8px;
+        border-radius: 4px;
+        background: var(--fl-track);
+        overflow: hidden;
+      }
+      .goal-fill {
+        height: 100%;
+        border-radius: 4px;
+        background: var(--fl-blue);
+      }
+      .goal-pct {
+        font-size: 13px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
       }
       .weight-row {
         display: flex;
